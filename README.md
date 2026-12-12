@@ -69,6 +69,10 @@ Anything else is 404; nothing is listed.
 | `INCY_XRAY` | `xray` | Xray executable. The image includes the checksum-pinned version used by the routing suite. |
 | `INCY_GEO_REFRESH` | `1` | `0`: never download geo files; they must already be in `<data>/geo` |
 
+If a local profile fails the basic checks, its URL returns 503 and `/status` reports `stale`.
+Other valid profiles stay available. The next successful build repairs the damaged profile.
+The service checks for missing or damaged profiles at startup and retries failed builds hourly up to five times.
+
 ## How a build works
 
 1. **Translate.** Every config and the rule lists it pulls in are translated (`incy_routing/convert.py`;

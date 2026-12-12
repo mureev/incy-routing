@@ -361,6 +361,11 @@ def build_profile(prof: Profile, name: str, *, final: str | None = None, route_o
     }
 
 
+def valid_timestamp(value: object) -> bool:
+    """Positive Unix seconds within the range of a four-digit UTC year."""
+    return isinstance(value, str) and re.fullmatch(r"[1-9][0-9]{0,11}", value) is not None and int(value) <= 253402300799
+
+
 def content_hash(data: dict) -> str:
     return hashlib.sha256(json.dumps({k: v for k, v in data.items() if k != "LastUpdated"},
                                      sort_keys=True, ensure_ascii=False).encode()).hexdigest()
@@ -448,9 +453,10 @@ def main(argv: list[str] | None = None, *, stdout=None) -> int:
     if json_path.exists():
         try:
             old = json.loads(json_path.read_text(encoding="utf-8"))
-            if content_hash(old) == content_hash(data) and old.get("LastUpdated"):
-                stamp = old["LastUpdated"]
-        except ValueError:
+            previous = old.get("LastUpdated") if isinstance(old, dict) else None
+            if valid_timestamp(previous) and content_hash(old) == content_hash(data):
+                stamp = previous
+        except (ValueError, RecursionError):
             pass
     data["LastUpdated"] = stamp
     json_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

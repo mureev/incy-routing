@@ -30,6 +30,7 @@ import sys
 import threading
 from datetime import UTC, datetime, timedelta
 from email.utils import formatdate
+from functools import lru_cache
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -43,6 +44,24 @@ SLUG = re.compile(r"^/([a-z0-9-]+)\.json$")
 
 def log(message: str) -> None:
     print(f"{datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ} {message}", flush=True)
+
+
+@lru_cache(maxsize=2 * len(PROFILES))
+def profile_metadata(slug: str, body: bytes) -> dict:
+    """Cache by exact content so a changed file can never inherit a previous ETag."""
+    spec = next(p for p in PROFILES if p["slug"] == slug)
+    data = json.loads(body)
+    if not isinstance(data, dict) or build.check(slug, data, spec["expect"], spec["name"]):
+        raise ValueError("incomplete profile")
+    return {"name": data["Name"], "last_updated": data["LastUpdated"],
+            "bytes": len(body), "sha256": hashlib.sha256(body).hexdigest()}
+
+
+def read_profile(path: Path) -> tuple[bytes, dict, float]:
+    with path.open("rb") as file:
+        body = file.read()
+        mtime = os.fstat(file.fileno()).st_mtime
+    return body, profile_metadata(path.stem, body), mtime
 
 
 class Service:
@@ -71,10 +90,7 @@ class Service:
 
     def _status(self) -> dict:
         public = publication.published_dir(self.data_dir)
-        try:
-            status = json.loads((self.data_dir / "status.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            status = {}
+        status = build.read_status(self.data_dir / "status.json")
         last = status.get("last_success")
         age = None
         if last:
@@ -82,29 +98,25 @@ class Service:
         profiles = {}
         for slug in sorted(self.slugs):
             path = public / f"{slug}.json"
-            if path.exists():
-                body = path.read_bytes()
-                data = json.loads(body)
-                profiles[slug] = {"name": data.get("Name"), "last_updated": data.get("LastUpdated"),
-                                  "bytes": len(body), "sha256": hashlib.sha256(body).hexdigest()}
+            try:
+                _, metadata, _ = read_profile(path)
+            except (OSError, ValueError, RecursionError):
+                continue
+            profiles[slug] = metadata.copy()
         return {
             "build": os.environ.get("APP_BUILD", "dev"),
             "built_at": os.environ.get("APP_BUILT_AT") or None,
             "last_attempt": status.get("last_attempt"),
             "last_success": last,
             "last_error": status.get("error"),
-            "stale": age is None or age > self.stale_hours * 3600,
+            "stale": len(profiles) != len(self.slugs) or age is None or age > self.stale_hours * 3600,
             "profiles": profiles,
         }
 
     def needs_build_on_start(self) -> bool:
-        public = publication.published_dir(self.data_dir)
-        if not (self.data_dir / "current").is_symlink() or any(
-            not (public / f"{slug}.json").exists() for slug in self.slugs
-        ):
-            return True
-        last = self.status()["last_success"]
-        if not last:
+        status = self.status()
+        last = status["last_success"]
+        if not last or not (self.data_dir / "current").is_symlink() or len(status["profiles"]) != len(self.slugs):
             return True
         age = datetime.now(UTC) - datetime.strptime(last, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
         return age > timedelta(hours=24)
@@ -115,12 +127,18 @@ class Service:
             run += timedelta(days=1)
         return run + timedelta(seconds=random.randint(0, self.jitter_min * 60))
 
+    def _attempt(self, *, startup: bool = False) -> bool:
+        try:
+            if startup and not self.needs_build_on_start():
+                return True
+            return self.build_now().get("error") is None
+        except OSError as exc:
+            # Even acquiring the lock or recording a failed build can fail on a full disk.
+            log(f"build I/O failure: {exc}")
+            return False
+
     def schedule(self) -> None:
-        if self.needs_build_on_start():
-            log("start-up build: nothing published yet, or the last success is over a day old")
-            failures = 0 if self.build_now().get("error") is None else 1
-        else:
-            failures = 0
+        failures = 0 if self._attempt(startup=True) else 1
         while not self.stop.is_set():
             now = datetime.now(UTC)
             if 0 < failures <= RETRIES:
@@ -131,7 +149,7 @@ class Service:
             log(f"next build at {when:%Y-%m-%d %H:%M}Z")
             if self.stop.wait((when - now).total_seconds()):
                 return
-            failures = 0 if self.build_now().get("error") is None else failures + 1
+            failures = 0 if self._attempt() else failures + 1
 
 
 # -------------------------------------------------------------------- http
@@ -171,12 +189,10 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 with publication.locked(data_dir, shared=True):
                     path = publication.published_dir(data_dir) / f"{m.group(1)}.json"
-                    with path.open("rb") as file:
-                        body = file.read()
-                        mtime = os.fstat(file.fileno()).st_mtime
-            except OSError:
+                    body, metadata, mtime = read_profile(path)
+            except (OSError, ValueError, RecursionError):
                 return self._send(503, b"not built yet\n", {"Content-Type": "text/plain; charset=utf-8", "Retry-After": "120"})
-            etag = '"' + hashlib.sha256(body).hexdigest()[:32] + '"'
+            etag = '"' + metadata["sha256"][:32] + '"'
             headers = {"Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-cache",
                        "ETag": etag, "Last-Modified": formatdate(mtime, usegmt=True)}
             if self.headers.get("If-None-Match") == etag:

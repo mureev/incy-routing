@@ -71,10 +71,18 @@ def check(slug: str, profile: dict, expect: dict, name: str) -> list[str]:
         problems.append(f"{slug}: Name is {profile.get('Name')!r}, expected {name!r}")
     if profile.get("GlobalProxy") != expect["GlobalProxy"]:
         problems.append(f"{slug}: GlobalProxy is {profile.get('GlobalProxy')!r}")
-    for key, minimum in expect.get("min", {}).items():
-        if len(profile.get(key, [])) < minimum:
-            problems.append(f"{slug}: {key} has {len(profile.get(key, []))} entries, expected >= {minimum}")
-    entries = {e for v in profile.values() if isinstance(v, list) for e in v}
+    if not convert.valid_timestamp(profile.get("LastUpdated")):
+        problems.append(f"{slug}: invalid LastUpdated")
+    entries = set()
+    for key in ("DirectSites", "DirectIp", "ProxySites", "ProxyIp", "BlockSites", "BlockIp"):
+        value = profile.get(key)
+        if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+            problems.append(f"{slug}: invalid entries in {key}")
+            continue
+        minimum = expect.get("min", {}).get(key, 0)
+        if len(value) < minimum:
+            problems.append(f"{slug}: {key} has {len(value)} entries, expected >= {minimum}")
+        entries.update(value)
     problems += [f"{slug}: {m} missing" for m in expect.get("must", []) if m not in entries]
     return problems
 
@@ -88,6 +96,21 @@ def run(data_dir: Path, *, source: str = SOURCE, mirror: Path | None = None, geo
         return _run(data_dir, source, mirror, geo_refresh, PROFILES if profiles is None else profiles, log)
 
 
+def read_status(path: Path) -> dict:
+    try:
+        status = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return {}
+    if not isinstance(status, dict):
+        return {}
+    if "last_success" in status:
+        try:
+            datetime.strptime(status["last_success"], "%Y-%m-%dT%H:%M:%SZ")
+        except (TypeError, ValueError):
+            del status["last_success"]
+    return status
+
+
 def _run(data_dir: Path, source: str, mirror: Path | None, geo_refresh: bool, profiles: list[dict], log) -> dict:
     public = publication.published_dir(data_dir)
     cache = data_dir / "geo"
@@ -95,10 +118,7 @@ def _run(data_dir: Path, source: str, mirror: Path | None, geo_refresh: bool, pr
     for directory in (cache, generations):
         directory.mkdir(exist_ok=True)
     status_path = data_dir / "status.json"
-    try:
-        status = json.loads(status_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        status = {}
+    status = read_status(status_path)
     status["last_attempt"] = _now()
     stage = Path(tempfile.mkdtemp(prefix="build-", dir=generations))
     switched = False

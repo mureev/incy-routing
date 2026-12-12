@@ -121,3 +121,13 @@ rejects. The last good profiles remain available during a failed build. A single
 entire tested generation visible, and the read lock keeps /status and HTTP metadata coherent. An upgraded
 service serves the existing profiles while the first validated generation builds. The original public
 directory remains available if the deployment rolls back to an older image.
+
+## 11. Recover from damaged local state
+
+The scheduler treats an unreadable success time or an incomplete set of profiles as a reason to rebuild
+on startup. A temporary filesystem error during a build uses the same retry schedule as an upstream outage.
+A failed attempt to record the error must not terminate the scheduler.
+
+A profile must pass the basic build checks before being served. The metadata cache holds at most two
+sets of profiles and keys entries by slug and exact bytes. This keeps repeated reads cheap and catches
+in-place edits even if the file size and modification time stay unchanged. Xray validation runs at build time.

@@ -102,3 +102,76 @@ class TestSchedule:
         status["last_success"] = "2026-01-01T00:00:00Z"
         (data_dir / "status.json").write_text(json.dumps(status))
         assert service.needs_build_on_start() is True
+
+
+@pytest.mark.parametrize("record", [[], {"last_success": "yesterday"}, {"last_success": 42}])
+def test_bad_status_recovers_on_start(service, data_dir, record):
+    (data_dir / "status.json").write_text(json.dumps(record))
+    assert service.needs_build_on_start()
+    assert service.status()["stale"]
+    assert service.build_now()["error"] is None
+    assert not service.needs_build_on_start()
+
+
+@pytest.mark.parametrize("body", [b"{", b"[]", pytest.param(b"[" * 10000 + b"]" * 10000, id="deep")])
+def test_corrupt_profile_is_rebuilt(service, data_dir, client, body):
+    (data_dir / "current" / "ru-direct.json").write_bytes(body)
+    assert service.needs_build_on_start()
+    status = service.status()
+    assert status["stale"]
+    assert "ru-direct" not in status["profiles"]
+    assert client("GET", "/ru-direct.json")[0].status == 503
+    assert service.build_now()["error"] is None
+    assert not service.status()["stale"]
+    assert json.loads(client("GET", "/ru-direct.json")[1])["Name"] == "RU direct"
+
+
+def test_failed_refresh_keeps_valid_profiles_and_retries(service, data_dir, client, mirror):
+    good, body = client("GET", "/blocked-only.json")
+    path = data_dir / "current" / "ru-direct.json"
+    original = path.read_bytes()
+    path.write_bytes(original.replace(b"RU direct", b"RU broken"))
+    service.mirror = mirror / "unavailable"
+    assert service.build_now()["error"]
+    assert client("GET", "/ru-direct.json")[0].status == 503
+    response, unchanged = client("GET", "/blocked-only.json")
+    assert response.status == 200 and unchanged == body
+    assert response.getheader("ETag") == good.getheader("ETag")
+    service.mirror = mirror
+    assert service.build_now()["error"] is None
+    assert client("GET", "/ru-direct.json")[0].status == 200
+    assert not service.status()["stale"]
+
+
+def test_scheduler_retries_after_status_write_failure(service, data_dir, monkeypatch):
+    (data_dir / "status.json").unlink()
+    write = build._write_status
+    waits = []
+
+    def fail_write(*args):
+        raise OSError("no space left")
+
+    def wait(seconds):
+        waits.append(seconds)
+        monkeypatch.setattr(build, "_write_status", write)
+        return len(waits) == 2
+
+    monkeypatch.setattr(build, "_write_status", fail_write)
+    monkeypatch.setattr(service.stop, "wait", wait)
+    service.schedule()
+    assert waits[0] == 3600
+    assert not service.status()["stale"]
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("DirectIp", None), ("BlockSites", [{}]), ("LastUpdated", "²"), ("LastUpdated", "9" * 100),
+])
+def test_bad_field_is_replaced_on_rebuild(service, data_dir, field, value):
+    path = data_dir / "current" / "blocked-only.json"
+    data = json.loads(path.read_bytes())
+    data[field] = value
+    path.write_text(json.dumps(data))
+    assert service.needs_build_on_start()
+    assert service.build_now()["error"] is None
+    assert json.loads(path.read_bytes())[field] != value
+    assert not service.needs_build_on_start()

@@ -33,8 +33,11 @@ def test_publishes_every_profile_from_the_upstream_configs(data_dir, mirror):
     assert status["error"] is None
     assert status["results"] == dict.fromkeys(SLUGS, "updated")
     p = published(data_dir)
-    assert {s: p[s]["Name"] for s in SLUGS} == {"ru-direct": "RU direct", "blocked-only": "Blocked only",
-                                                 "sr-geo-literal": "SR geo (literal)"}
+    assert {s: p[s]["Name"] for s in SLUGS} == {
+        "ru-direct": "RU direct",
+        "blocked-only": "Blocked only",
+        "sr-geo-literal": "SR geo (literal)",
+    }
     ru = p["ru-direct"]
     assert ru["GlobalProxy"] == "true" and ru["RouteOrder"] == "block-proxy-direct"
     assert "geosite:category-ru" in ru["DirectSites"] and "geoip:ru" in ru["DirectIp"]
@@ -45,9 +48,13 @@ def test_publishes_every_profile_from_the_upstream_configs(data_dir, mirror):
     assert "geoip:telegram" in blocked["ProxyIp"] and "149.154.160.0/20" in blocked["ProxyIp"]
     literal = p["sr-geo-literal"]
     assert "domain:ru" not in literal["DirectSites"]  # skip-proxy is not a routing rule
-    assert literal["ProxySites"] == ["domain:cp-rp16-normal-ycru.tiktokv.com", "domain:habr.com",
-                                     "domain:p16-sign-sg.tiktokcdn.com", "domain:p16-sign-va.tiktokcdn.com",
-                                     "domain:sf-ssp.tiktokcdn.com"]
+    assert literal["ProxySites"] == [
+        "domain:cp-rp16-normal-ycru.tiktokv.com",
+        "domain:habr.com",
+        "domain:p16-sign-sg.tiktokcdn.com",
+        "domain:p16-sign-va.tiktokcdn.com",
+        "domain:sf-ssp.tiktokcdn.com",
+    ]
 
 
 def test_a_second_run_changes_nothing(data_dir, mirror):
@@ -62,7 +69,10 @@ def test_a_second_run_changes_nothing(data_dir, mirror):
 def test_an_upstream_change_republishes_only_what_it_touches(data_dir, mirror):
     go(data_dir, mirror)
     before = published(data_dir)
-    community = mirror / "raw.githubusercontent.com/misha-tgshv/shadowrocket-configuration-file/main/rules/domains_community.list"
+    community = (
+        mirror
+        / "raw.githubusercontent.com/misha-tgshv/shadowrocket-configuration-file/main/rules/domains_community.list"
+    )
     community.write_text(community.read_text() + "DOMAIN-SUFFIX,newly-blocked.example\n")
     time.sleep(1.1)
     status = go(data_dir, mirror)
@@ -76,7 +86,10 @@ def test_an_upstream_change_republishes_only_what_it_touches(data_dir, mirror):
 def test_a_gutted_list_publishes_nothing(data_dir, mirror):
     go(data_dir, mirror)
     before = {s: (publication.published_dir(data_dir) / f"{s}.json").read_bytes() for s in SLUGS}
-    community = mirror / "raw.githubusercontent.com/misha-tgshv/shadowrocket-configuration-file/main/rules/domains_community.list"
+    community = (
+        mirror
+        / "raw.githubusercontent.com/misha-tgshv/shadowrocket-configuration-file/main/rules/domains_community.list"
+    )
     community.write_text("")
     time.sleep(1.1)
     status = go(data_dir, mirror)
@@ -95,7 +108,9 @@ def test_a_missing_upstream_file_publishes_nothing(data_dir, mirror):
 
 
 def test_the_first_build_failing_leaves_nothing_half_published(data_dir, mirror):
-    (mirror / "raw.githubusercontent.com/misha-tgshv/shadowrocket-configuration-file/main/conf/sr_ru_basic.conf").unlink()
+    (
+        mirror / "raw.githubusercontent.com/misha-tgshv/shadowrocket-configuration-file/main/conf/sr_ru_basic.conf"
+    ).unlink()
     status = go(data_dir, mirror)
     assert status["error"] and "last_success" not in status
     assert not list(publication.published_dir(data_dir).glob("*.json"))

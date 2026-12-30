@@ -53,21 +53,52 @@ def test_an_unknown_tag_is_an_error(tmp_path, geo):
     conf = tmp_path / "c.conf"
     conf.write_text("[Rule]\nFINAL,PROXY\n")
     out = io.StringIO()
-    code = convert.main([str(conf), "--name", "T", "--slug", "t", "--out-dir", str(tmp_path / "o"),
-                         "--add-direct-site", "geosite:ru", "--geosite", str(geo[0]), "--geoip", str(geo[1])],
-                        stdout=out)
+    code = convert.main(
+        [
+            str(conf),
+            "--name",
+            "T",
+            "--slug",
+            "t",
+            "--out-dir",
+            str(tmp_path / "o"),
+            "--add-direct-site",
+            "geosite:ru",
+            "--geosite",
+            str(geo[0]),
+            "--geoip",
+            str(geo[1]),
+        ],
+        stdout=out,
+    )
     assert code == 1
     assert "geosite:ru is not in the geosite file" in out.getvalue()
 
 
 def test_entries_a_tag_already_covers_are_pruned(tmp_path, geo):
     conf = tmp_path / "c.conf"
-    conf.write_text("[Rule]\nDOMAIN-SUFFIX,bank.ru,DIRECT\nDOMAIN-SUFFIX,bank.com,DIRECT\n"
-                    "DOMAIN-SUFFIX,ru,DIRECT\nFINAL,PROXY\n")
+    conf.write_text(
+        "[Rule]\nDOMAIN-SUFFIX,bank.ru,DIRECT\nDOMAIN-SUFFIX,bank.com,DIRECT\nDOMAIN-SUFFIX,ru,DIRECT\nFINAL,PROXY\n"
+    )
     out = io.StringIO()
-    convert.main([str(conf), "--name", "T", "--slug", "t", "--out-dir", str(tmp_path / "o"),
-                  "--add-direct-site", "geosite:category-ru", "--geosite", str(geo[0]), "--geoip", str(geo[1])],
-                 stdout=out)
+    convert.main(
+        [
+            str(conf),
+            "--name",
+            "T",
+            "--slug",
+            "t",
+            "--out-dir",
+            str(tmp_path / "o"),
+            "--add-direct-site",
+            "geosite:category-ru",
+            "--geosite",
+            str(geo[0]),
+            "--geoip",
+            str(geo[1]),
+        ],
+        stdout=out,
+    )
     sites = (tmp_path / "o" / "t.json").read_text()
     assert "domain:bank.ru" not in sites  # covered by category-ru's domain:ru
     assert "domain:bank.com" in sites

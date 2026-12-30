@@ -8,10 +8,7 @@ class GateTest(unittest.TestCase):
         self.jobs = [{"name": name, "status": "completed", "conclusion": "success"} for name in REQUIRED.values()]
         for job in self.jobs:
             job["run_attempt"] = 2
-        self.needs = {
-            key: {"result": "success", "outputs": {"revision": "merge", "attempt": "2"}}
-            for key in REQUIRED
-        }
+        self.needs = {key: {"result": "success", "outputs": {"revision": "merge", "attempt": "2"}} for key in REQUIRED}
 
     def check(self, count=None):
         verify({"jobs": self.jobs, "total_count": len(self.jobs) if count is None else count}, self.needs, "merge", 2)

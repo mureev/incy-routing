@@ -72,3 +72,12 @@ uses `AsIs` and the others use `IPIfNonMatch`. An incompatible saved profile
 will return 503 immediately on upgrade. Resolve any mismatch before rollout.
 After an upstream policy change check `last_error` even if `stale` is false.
 A failed candidate can leave a recent successful generation online.
+
+### A source or redirect is rejected
+
+Use HTTPS for remote sources. Check the upstream configuration and redirect
+chain against [the source policy](DECISIONS.md#13-keep-remote-dependencies-inside-the-configured-sources).
+Check for circular includes or more than three nested levels. Restore the
+last compatible upstream configuration or wait for a correction. Keep the
+served generation intact. Verify the next successful build and all three
+profile responses before closing the incident.

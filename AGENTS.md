@@ -1,7 +1,27 @@
 # Working on incy-routing
 
-You are probably an AI session that has never seen this repository. Read this first; it is short.
-`README.md` explains the system, and `DECISIONS.md` explains why it is the way it is.
+Start with [the profiles and setup](README.md), [routing decisions](DECISIONS.md)
+and [release checks](DEPLOY.md). The service uses Python 3.12+ and the standard
+library. Xray checks generated rules. Keep private deployment details out of Git.
+
+## Check a change
+
+From the repository root, in a clean virtual environment:
+
+```sh
+set -eu
+python -m pip install --require-hashes --no-deps -r requirements-dev.lock
+make check
+python -I -m unittest discover -s ci
+echo "Local checks passed"
+```
+
+- `make routing` needs Linux x86-64 and network access for pinned downloads.
+  It tests both Xray versions. A pass cannot verify INCY on a phone.
+- `make canary` uses current upstream data. Keep it separate from the snapshot.
+- `make image` builds locally. `make run` starts the service with state in
+  `./data`. Check the profile itself after startup.
+- Keep the review date in the first README comment current when behavior changes.
 
 ## Who decides what
 
@@ -19,8 +39,10 @@ Also ask before you:
 
 ## `master` is production
 
-Work on a branch and open a pull request. Wait for review, required approvals and passing checks
-before merging. [Verify the running build and profiles](DEPLOY.md#verify-a-deployment) after rollout.
+Work on a branch. If authorized, open a pull request and squash through
+the GitHub API after review, required approvals and a passing Merge gate
+on the current base. Verify the head SHA before merging. Otherwise hand
+the owner the branch, target and check results. [Verify the running build and profiles](DEPLOY.md#verify-a-deployment) after rollout.
 A failed health check can leave the previous version running.
 
 ## This repository is public

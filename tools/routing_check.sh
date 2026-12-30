@@ -15,17 +15,17 @@ GEOIP_SHA256=391b522361c52804e486a98b53d97f3d9c1d3e4e4217bb34954774a0b456b9fd
 
 cd "$(dirname "$0")/.."
 CACHE=${CACHE:-.cache/routing}
-XRAY_DIR=$CACHE/xray-$XRAY_VERSION
-mkdir -p "$XRAY_DIR"
+CLIENT_DIR=$CACHE/xray-$XRAY_VERSION
+mkdir -p "$CLIENT_DIR"
 
 fetch() {  # url dest sha256 ("-" = don't check)
   if [ ! -s "$2" ]; then curl -fsSL --retry 3 -o "$2.part" "$1" && mv "$2.part" "$2"; fi
   if [ "$3" != "-" ]; then echo "$3  $2" | sha256sum -c --quiet -; fi
 }
 
-fetch "https://github.com/XTLS/Xray-core/releases/download/$XRAY_VERSION/Xray-linux-64.zip" "$XRAY_DIR/xray.zip" "$XRAY_SHA256"
-[ -x "$XRAY_DIR/xray" ] || python3 -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extract('xray', sys.argv[2])" "$XRAY_DIR/xray.zip" "$XRAY_DIR"
-chmod +x "$XRAY_DIR/xray"
+fetch "https://github.com/XTLS/Xray-core/releases/download/$XRAY_VERSION/Xray-linux-64.zip" "$CLIENT_DIR/xray.zip" "$XRAY_SHA256"
+python3 -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extract('xray', sys.argv[2])" "$CLIENT_DIR/xray.zip" "$CLIENT_DIR"
+chmod +x "$CLIENT_DIR/xray"
 
 DATA=$(mktemp -d)
 trap 'rm -rf "$DATA"' EXIT
@@ -43,26 +43,35 @@ else
   cp "$CACHE/geoip-$GEO_TAG.dat" "$DATA/geo/geoip.dat"
   set -- --mirror tests/fixtures/upstream
 fi
-cp "$DATA/geo/geosite.dat" "$DATA/geo/geoip.dat" "$XRAY_DIR/"
+mkdir "$DATA/validator"
+python3 -I ci/xray.py . "$DATA/validator"
+for engine in "$DATA/validator" "$CLIENT_DIR"; do
+  cp "$DATA/geo/geosite.dat" "$DATA/geo/geoip.dat" "$engine/"
+done
 
-INCY_XRAY="$XRAY_DIR/xray" python3 -m incy_routing.build --data-dir "$DATA" --no-geo-refresh "$@"
+INCY_XRAY="$DATA/validator/xray" python3 -m incy_routing.build --data-dir "$DATA" --no-geo-refresh "$@"
 fail=0
-for slug in ru-direct blocked-only sr-geo-literal; do
-  echo "== $slug"
-  python3 tools/xray_check.py "$DATA/current/$slug.json" "tests/routing/cases-$slug.json" --xray "$XRAY_DIR" || fail=1
+for engine in "$DATA/validator" "$CLIENT_DIR"; do
+  "$engine/xray" version
+  for slug in ru-direct blocked-only sr-geo-literal; do
+    echo "== $slug"
+    python3 tools/xray_check.py "$DATA/current/$slug.json" "tests/routing/cases-$slug.json" --xray "$engine" || fail=1
+  done
 done
 if [ "${LIVE:-0}" != 1 ] && [ "$fail" = 0 ]; then
   before=$(readlink "$DATA/current")
   cp -R tests/fixtures/upstream "$DATA/bad-mirror"
   rules=$DATA/bad-mirror/raw.githubusercontent.com/misha-tgshv/shadowrocket-configuration-file/main/rules/domains_community.list
   printf '\nDOMAIN-REGEX,[\n' >>"$rules"
-  if INCY_XRAY="$XRAY_DIR/xray" python3 -m incy_routing.build --data-dir "$DATA" --no-geo-refresh \
-      --mirror "$DATA/bad-mirror" >"$DATA/rejection.log"; then
-    echo "The build published a malformed regular expression" >&2
-    exit 1
-  fi
-  grep -q 'Xray validation failed' "$DATA/rejection.log"
-  [ "$(readlink "$DATA/current")" = "$before" ]
-  echo "Malformed upstream rule rejected by Xray; the published generation is unchanged."
+  for engine in "$DATA/validator" "$CLIENT_DIR"; do
+    if INCY_XRAY="$engine/xray" python3 -m incy_routing.build --data-dir "$DATA" --no-geo-refresh \
+        --mirror "$DATA/bad-mirror" >"$DATA/rejection.log"; then
+      echo "The build published a malformed regular expression" >&2
+      exit 1
+    fi
+    grep -q 'Xray validation failed' "$DATA/rejection.log"
+    [ "$(readlink "$DATA/current")" = "$before" ]
+    echo "Malformed upstream rule rejected by Xray; the published generation is unchanged."
+  done
 fi
 exit $fail

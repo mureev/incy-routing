@@ -111,7 +111,9 @@ meanwhile. A health check that failed on staleness would roll back good deploys 
 
 ## 10. Validate and publish complete generations
 
-**Decision.** The service image includes the same checksum-pinned Xray executable as the routing suite.
+**Decision.** The routing suite reads the validator checksum from the production Dockerfile.
+It also runs the same profiles through the older INCY client core so a validator upgrade
+cannot silently drop support for that client. Retire that check when support ends.
 Each generated profile must pass `xray run -test` with the geodata used to build it. The compiler uses
 blackhole outbounds, so validating rules opens no connections. A downloaded geo file is checked before the
 build uses it. Cache replacement also waits for all profiles to pass.

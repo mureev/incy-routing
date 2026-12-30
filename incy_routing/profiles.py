@@ -3,8 +3,8 @@
 `name` is what INCY shows, and what it matches on: importing a profile whose Name already exists updates it in
 place. Never rename one that is in use; add a new one instead.
 
-`expect` is the sanity gate. A build whose output falls below it is not published, so an upstream list that
-is emptied, renamed or replaced by an error page can never reach a phone.
+`expect` is the sanity gate. A build whose output falls below it is not published, so a missing
+required route or a change to the default policy stops the whole generation.
 """
 
 from __future__ import annotations
@@ -25,7 +25,8 @@ PROFILES = [
             "--add-proxy-list", "{source}/rules/domains_community.list",
         ],
         "expect": {"GlobalProxy": "true", "min": {"DirectSites": 50, "ProxySites": 100},
-                   "must": ["geosite:category-ru", "geoip:ru"]},
+                   "DomainStrategy": "IPIfNonMatch", "RouteOrder": "block-proxy-direct",
+                   "must": {"geosite:category-ru": "DirectSites", "geoip:ru": "DirectIp"}},
     },
     {
         # Inclusion: only the curated blocked list through the tunnel. geoip:telegram stands in for the
@@ -35,7 +36,8 @@ PROFILES = [
         "conf": "{source}/conf/sr_ru_basic.conf",
         "args": ["--add-proxy-ip", "geoip:telegram"],
         "expect": {"GlobalProxy": "false", "min": {"ProxySites": 100, "ProxyIp": 50},
-                   "must": ["geoip:telegram"]},
+                   "DomainStrategy": "AsIs", "RouteOrder": "block-proxy-direct",
+                   "must": {"geoip:telegram": "ProxyIp"}},
     },
     {
         # sr_ru_geo.conf with nothing added: Russian sites decided by their IP, exactly as in Shadowrocket.
@@ -43,6 +45,8 @@ PROFILES = [
         "name": "SR geo (literal)",
         "conf": "{source}/conf/sr_ru_geo.conf",
         "args": [],
-        "expect": {"GlobalProxy": "true", "min": {"ProxySites": 1}, "must": ["geoip:ru"]},
+        "expect": {"GlobalProxy": "true", "min": {"ProxySites": 1},
+                   "DomainStrategy": "IPIfNonMatch", "RouteOrder": "block-proxy-direct",
+                   "must": {"geoip:ru": "DirectIp"}},
     },
 ]

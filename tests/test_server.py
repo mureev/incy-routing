@@ -175,3 +175,26 @@ def test_bad_field_is_replaced_on_rebuild(service, data_dir, field, value):
     assert service.build_now()["error"] is None
     assert json.loads(path.read_bytes())[field] != value
     assert not service.needs_build_on_start()
+
+
+@pytest.mark.parametrize(("slug", "field", "value"), [
+    ("ru-direct", "RouteOrder", None),
+    ("ru-direct", "RouteOrder", "block-direct-proxy"),
+    ("sr-geo-literal", "DomainStrategy", "AsIs"),
+    ("blocked-only", "DomainStrategy", "IPIfNonMatch"),
+    ("ru-direct", "ProxyIp", ["geoip:RU"]),
+    ("blocked-only", "DirectIp", ["geoip:telegram"]),
+    ("ru-direct", "BlockSites", ["geosite:category-ru"]),
+])
+def test_rejects_changed_routing_policy(client, data_dir, slug, field, value):
+    path = data_dir / "current" / f"{slug}.json"
+    profile = json.loads(path.read_bytes())
+    if value is None:
+        del profile[field]
+    else:
+        profile[field] = value
+    path.write_text(json.dumps(profile))
+    assert client("GET", f"/{slug}.json")[0].status == 503
+    status = json.loads(client("GET", "/status")[1])
+    assert status["stale"] and slug not in status["profiles"]
+    assert len(status["profiles"]) == 2

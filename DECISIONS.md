@@ -148,3 +148,15 @@ A failed attempt to record the error must not terminate the scheduler.
 A profile must pass the basic build checks before being served. The metadata cache holds at most two
 sets of profiles and keys entries by slug and exact bytes. This keeps repeated reads cheap and catches
 in-place edits even if the file size and modification time stay unchanged. Xray validation runs at build time.
+
+## 12. Check what each required rule does
+
+Xray accepts a valid tag in the wrong list. For example, moving `geoip:ru` to
+`ProxyIp` reverses the intended route for Russian IPs. Keeping it in both lists
+also sends them through the proxy when proxy rules come first.
+
+Check the exact list for each required tag, the bucket order and the domain
+strategy at build time and on read. More specific exceptions remain valid.
+A failed candidate leaves the current generation in place. If an upstream
+change deliberately alters these policies, review the destination cases before
+changing the expectations. The standalone converter still follows its input.

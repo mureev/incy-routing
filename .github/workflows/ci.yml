@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 env:
-  PYTHON_VERSION: "3.12"
+  PYTHON_VERSION: "3.15"
 
 # bash -e -o pipefail for every run: step, so `pytest | tee` cannot hide a red suite behind tee's status.
 defaults:
@@ -60,6 +60,16 @@ jobs:
           if grep -qE '[0-9]+ skipped' /tmp/unit.log; then
             echo "::error::tests were skipped -- a skipped test is not a passing test"; exit 1
           fi
+
+      - name: Check the supported Python floor
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Test on Python 3.12
+        run: |
+          python -m pip install --require-hashes --no-deps -r requirements-dev.lock
+          python -m pytest -q -p no:randomly --strict-markers -rs | tee /tmp/floor.log
+          ! grep -qE '[0-9]+ skipped' /tmp/floor.log
 
   routing:
     name: routing (real Xray)

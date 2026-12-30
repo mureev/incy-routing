@@ -139,17 +139,27 @@ class TestStrict:
 
 
 class TestLastUpdated:
-    def test_stays_put_while_the_rules_do(self, tmp_path):
-        _, first, _ = run(tmp_path, CONF)
-        time.sleep(1.1)
-        _, second, _ = run(tmp_path, CONF)
-        assert second["LastUpdated"] == first["LastUpdated"]
+    @pytest.mark.parametrize("elapsed", [-3600, 0, 86400])
+    def test_only_changed_rules_advance_the_timestamp(self, tmp_path, monkeypatch, elapsed):
+        now = 1798633732
+        monkeypatch.setattr(time, "time", lambda: now)
+        code, first, _ = run(tmp_path, CONF)
+        assert code == 0
+        now += elapsed
+        code, unchanged, _ = run(tmp_path, CONF)
+        assert code == 0
+        assert unchanged == first
+        code, changed, _ = run(tmp_path, CONF.replace("example.com", "example.net"))
+        assert code == 0
+        assert int(changed["LastUpdated"]) == max(now, int(first["LastUpdated"]) + 1)
 
-    def test_moves_when_a_rule_changes(self, tmp_path):
-        _, first, _ = run(tmp_path, CONF)
-        time.sleep(1.1)
-        _, second, _ = run(tmp_path, CONF.replace("example.com", "example.net"))
-        assert int(second["LastUpdated"]) > int(first["LastUpdated"])
+    def test_exhausted_timestamp_preserves_the_previous_files(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(time, "time", lambda: 253402300799)
+        assert run(tmp_path, CONF)[0] == 0
+        files = {path: path.read_bytes() for path in (tmp_path / "out").iterdir()}
+        assert run(tmp_path, CONF)[0] == 0
+        assert run(tmp_path, CONF.replace("example.com", "example.net"))[0] == 2
+        assert all(path.read_bytes() == body for path, body in files.items())
 
 
 class TestOutputs:

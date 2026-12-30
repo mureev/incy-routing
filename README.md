@@ -122,7 +122,8 @@ The service checks for missing or damaged profiles at startup and retries failed
 3. Check required routes, order and DNS strategy against [each profile's
    policy](incy_routing/profiles.py). Xray must load all three candidates.
 4. Switch the whole generation with one atomic rename. Keep `LastUpdated`
-   stable when rules are unchanged to avoid unnecessary client downloads.
+   stable when rules are unchanged. Changed rules get a strictly newer
+   timestamp, even if the server clock moves backwards.
 
 ## Development
 

@@ -8,7 +8,10 @@ class GateTest(unittest.TestCase):
         self.jobs = [{"name": name, "status": "completed", "conclusion": "success"} for name in REQUIRED.values()]
         for job in self.jobs:
             job["run_attempt"] = 2
-        self.needs = {key: {"result": "success", "outputs": {"revision": "merge"}} for key in REQUIRED}
+        self.needs = {
+            key: {"result": "success", "outputs": {"revision": "merge", "attempt": "2"}}
+            for key in REQUIRED
+        }
 
     def check(self, count=None):
         verify({"jobs": self.jobs, "total_count": len(self.jobs) if count is None else count}, self.needs, "merge", 2)
@@ -47,4 +50,9 @@ class GateTest(unittest.TestCase):
     def test_previous_attempt(self):
         self.jobs[0]["run_attempt"] = 1
         with self.assertRaisesRegex(ValueError, "attempt"):
+            self.check()
+
+    def test_copied_success_has_new_api_attempt_but_old_output(self):
+        self.needs["security"]["outputs"]["attempt"] = "1"
+        with self.assertRaisesRegex(ValueError, "Unexpected attempt"):
             self.check()

@@ -35,7 +35,10 @@ jobs:
     timeout-minutes: 10
     outputs:
       revision: ${{ steps.source.outputs.commit }}
+      attempt: ${{ steps.execution.outputs.attempt }}
     steps:
+      - id: execution
+        run: echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         id: source
         with:
@@ -64,7 +67,10 @@ jobs:
     timeout-minutes: 10
     outputs:
       revision: ${{ steps.source.outputs.commit }}
+      attempt: ${{ steps.execution.outputs.attempt }}
     steps:
+      - id: execution
+        run: echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         id: source
         with:
@@ -83,7 +89,10 @@ jobs:
     outputs:
       sha256: ${{ steps.digest.outputs.sha256 }}
       revision: ${{ steps.source.outputs.commit }}
+      attempt: ${{ steps.execution.outputs.attempt }}
     steps:
+      - id: execution
+        run: echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         id: source
         with:
@@ -148,7 +157,10 @@ jobs:
     timeout-minutes: 20
     outputs:
       revision: ${{ steps.source.outputs.commit }}
+      attempt: ${{ steps.execution.outputs.attempt }}
     steps:
+      - id: execution
+        run: echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         id: source
         with:

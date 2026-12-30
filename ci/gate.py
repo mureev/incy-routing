@@ -22,7 +22,8 @@ def verify(report, needs, sha, attempt):
         raise ValueError("Check workflow dependencies against the required jobs")
     for key, name in REQUIRED.items():
         job = jobs[name]
-        if job["run_attempt"] != attempt:
+        # GitHub assigns copied jobs the new attempt number on partial reruns.
+        if job["run_attempt"] != attempt or needs[key]["outputs"].get("attempt") != str(attempt):
             raise ValueError("Unexpected attempt")
         if (job["status"], job["conclusion"]) != ("completed", "success") or needs[key]["result"] != "success":
             raise ValueError(f"{name} did not succeed")

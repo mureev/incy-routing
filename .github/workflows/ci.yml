@@ -152,6 +152,7 @@ jobs:
           curl -fsS http://127.0.0.1:8080/status | tee /tmp/status.json
           grep -q "\"$GITHUB_SHA\"" /tmp/status.json || { echo "::error::/status does not report this commit"; exit 1; }
           grep -q '"last_error": null' /tmp/status.json || { echo "::error::the build inside the image failed"; exit 1; }
+          python3 tools/smoke.py http://127.0.0.1:8080 "$GITHUB_SHA" --environment ci
       - name: Compare the shipped validator with the verified release
         run: |
           mkdir "$RUNNER_TEMP/validator"

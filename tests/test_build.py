@@ -141,7 +141,7 @@ def test_bad_geo_responses_never_replace_the_cache(data_dir, mirror, monkeypatch
     cached = {file.name: file.read_bytes() for file in geo.iterdir()}
     for name in cached:
         os.utime(geo / name, (1, 1))
-    monkeypatch.setattr(build.urllib.request, "urlopen", lambda *_args, **_kwargs: io.BytesIO(b"<html>error</html>"))
+    monkeypatch.setattr(build.sources, "open_url", lambda *_args, **_kwargs: io.BytesIO(b"<html>error</html>"))
     status = build.run(data_dir, source=SOURCE, mirror=mirror, log=lambda _message: None)
     assert status["error"] is None
     assert {name: (geo / name).read_bytes() for name in cached} == cached
@@ -186,7 +186,7 @@ def test_a_valid_geo_download_is_only_cached_after_profiles_pass(data_dir, mirro
     old = path.read_bytes()
     os.utime(path, (1, 1))
     new = geodata.geosite({**geodata.GEOSITE, "EXTRA": [("domain", "example.test")]})
-    monkeypatch.setattr(build.urllib.request, "urlopen", lambda *_args, **_kwargs: io.BytesIO(new))
+    monkeypatch.setattr(build.sources, "open_url", lambda *_args, **_kwargs: io.BytesIO(new))
 
     def reject(profile, _geo):
         if profile.get("Name") == "RU direct":
@@ -218,3 +218,18 @@ def test_wrong_geo_policy_keeps_last_generation_until_recovery(data_dir, mirror,
     conf.write_text(original.replace("GEOIP,RU,DIRECT", "IP-CIDR,8.8.8.8/32,PROXY\nGEOIP,RU,DIRECT"))
     assert go(data_dir, mirror)["error"] is None
     assert "8.8.8.8/32" in published(data_dir)["ru-direct"]["ProxyIp"]
+
+
+@pytest.mark.parametrize("include", ["https://other.example/file", "sr_ru_geo.conf"])
+def test_failed_include_keeps_generation_and_recovers(data_dir, mirror, include):
+    assert go(data_dir, mirror)["error"] is None
+    previous = publication.published_dir(data_dir)
+    before = published(data_dir)
+    path = next(mirror.rglob("sr_ru_geo.conf"))
+    original = path.read_text()
+    path.write_text(f"[General]\ninclude = {include}\n" + original)
+    assert go(data_dir, mirror)["error"]
+    assert publication.published_dir(data_dir) == previous
+    assert published(data_dir) == before
+    path.write_text(original)
+    assert go(data_dir, mirror)["error"] is None

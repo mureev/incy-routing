@@ -160,3 +160,17 @@ strategy at build time and on read. More specific exceptions remain valid.
 A failed candidate leaves the current generation in place. If an upstream
 change deliberately alters these policies, review the destination cases before
 changing the expectations. The standalone converter still follows its input.
+
+## 13. Keep remote dependencies inside the configured sources
+
+Remote configs may include relative paths. Resolve them against their URL,
+including paths starting with a slash. Allow HTTPS on the source origin,
+GitHub, raw GitHub and the supported jsDelivr endpoints. Check redirects
+before following them, allowing GitHub release assets as a redirect target.
+The offline mirror must resolve inside its root. Explicit local config
+files still support relative local lists.
+
+The fourth nested include fails a strict build instead of silently omitting
+rules. An unexpected provider or redirect can stop updates. Review the
+new origin and test a live build before changing this boundary. A trusted
+download location does not establish that its contents are correct.

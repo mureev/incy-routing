@@ -30,9 +30,10 @@ import re
 import sys
 import time
 import urllib.parse
-import urllib.request
+from http.client import HTTPException
 from pathlib import Path
 
+from . import sources
 from .geo import GeoFile, Matcher
 
 LOYALSOLDIER = "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download"
@@ -96,7 +97,10 @@ class Fetcher:
     jsDelivr download is retried at the file's origin on GitHub.
     """
 
-    def __init__(self, cache_dir: Path | None = None, mirror: Path | None = None, timeout: int = 60):
+    def __init__(
+        self, cache_dir: Path | None = None, mirror: Path | None = None, timeout: int = 60, *, origin: str = ""
+    ):
+        self.origin = origin
         self.cache_dir = cache_dir
         self.mirror = mirror
         self.timeout = timeout
@@ -105,19 +109,24 @@ class Fetcher:
 
     def get(self, ref: str, base: str | None = None) -> tuple[str, str]:
         """Return (text, resolved ref). `ref` may be a URL, a path, or relative to `base`."""
-        if base and not re.match(r"^[a-z]+://", ref) and not Path(ref).is_absolute():
-            if re.match(r"^[a-z]+://", base):
-                ref = urllib.parse.urljoin(base, ref)
-            else:
-                ref = str(Path(base).parent / ref)
-        if not re.match(r"^https?://", ref):
-            return Path(ref).read_text(encoding="utf-8-sig"), ref
+        if base and urllib.parse.urlsplit(base).scheme in {"http", "https"}:
+            ref = urllib.parse.urljoin(base, ref)
+            sources.check_url(ref, self.origin or urllib.parse.urlsplit(base).netloc)
+        elif not urllib.parse.urlsplit(ref).scheme:
+            path = Path(base).parent / ref if base else Path(ref)
+            return path.read_text(encoding="utf-8-sig"), str(path)
+        else:
+            sources.check_url(ref, urllib.parse.urlsplit(ref).netloc)
         if self.mirror is not None:
-            u = urllib.parse.urlparse(ref)
-            return (self.mirror / u.netloc / u.path.lstrip("/")).read_text(encoding="utf-8-sig"), ref
+            u = urllib.parse.urlsplit(ref)
+            root = self.mirror.resolve()
+            path = (root / u.netloc / u.path.lstrip("/")).resolve()
+            if not path.is_relative_to(root):
+                raise ValueError("reference outside mirror")
+            return path.read_text(encoding="utf-8-sig"), ref
         try:
             text = self._download(ref)
-        except Exception:
+        except (OSError, HTTPException):
             alt = jsdelivr_to_github(ref)
             if not alt:
                 raise
@@ -127,8 +136,7 @@ class Fetcher:
         return text, ref
 
     def _download(self, url: str) -> str:
-        req = urllib.request.Request(url, headers={"User-Agent": "incy-routing"})
-        with urllib.request.urlopen(req, timeout=self.timeout) as r:
+        with sources.open_url(url, self.timeout, self.origin) as r:
             return r.read().decode("utf-8-sig", "replace")
 
 
@@ -289,12 +297,15 @@ def parse_conf(prof: Profile, text: str, ref: str, fetch: Fetcher, depth: int = 
                         entry = (f"domain:{host}" if item.startswith("*.") else f"full:{host}") if host else None
                         if entry and entry not in prof.skip_proxy:
                             prof.skip_proxy.append(entry)
-            elif key == "include" and depth < 3:
+            elif key == "include":
+                if depth >= 3:
+                    prof.failures.append("include nesting exceeds three levels")
+                    continue
                 try:
                     sub, sub_ref = fetch.get(val, base=ref)
                     parse_conf(prof, sub, sub_ref, fetch, depth + 1)
                 except Exception as exc:
-                    prof.failures.append(f"include {val!r} not loaded: {exc}")
+                    prof.failures.append(f"include not loaded: {exc}")
             elif key == "dns-server":
                 prof.note(f"Shadowrocket dns-server was: {val[:90]}{'…' if len(val) > 90 else ''}")
         elif section == "rule":
@@ -308,7 +319,7 @@ def parse_conf(prof: Profile, text: str, ref: str, fetch: Fetcher, depth: int = 
                 try:
                     body, list_ref = fetch.get(parts[1], base=ref)
                 except Exception as exc:
-                    prof.failures.append(f"RULE-SET {parts[1]} not loaded: {exc}")
+                    prof.failures.append(f"RULE-SET not loaded: {exc}")
                     continue
                 parse_list(
                     prof, body, bucket, _origin(list_ref), no_resolve=any(p.lower() == "no-resolve" for p in parts[3:])
@@ -470,12 +481,16 @@ def main(argv: list[str] | None = None, *, stdout=None) -> int:
     )
     args = ap.parse_args(argv)
 
-    fetch = Fetcher(Path(args.cache_dir) if args.cache_dir else None, Path(args.mirror) if args.mirror else None)
     prof = Profile()
     try:
+        fetch = Fetcher(
+            Path(args.cache_dir) if args.cache_dir else None,
+            Path(args.mirror) if args.mirror else None,
+            origin=urllib.parse.urlsplit(args.conf).netloc,
+        )
         text, ref = fetch.get(args.conf)
     except Exception as exc:
-        print(f"FAILED: {args.conf} not loaded: {exc}", file=sys.stderr)
+        print(f"FAILED: config not loaded: {exc}", file=sys.stderr)
         return 2
     parse_conf(prof, text, ref, fetch)
     if prof.skip_proxy:
@@ -497,7 +512,7 @@ def main(argv: list[str] | None = None, *, stdout=None) -> int:
             try:
                 body, list_ref = fetch.get(url)
             except Exception as exc:
-                prof.failures.append(f"list {url} not loaded: {exc}")
+                prof.failures.append(f"list not loaded: {exc}")
                 continue
             parse_list(prof, body, b, _origin(list_ref))
     if prof.failures and args.strict:

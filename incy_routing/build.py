@@ -14,13 +14,12 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.request
 from contextlib import redirect_stderr
 from datetime import UTC, datetime
 from http.client import HTTPException
 from pathlib import Path
 
-from . import convert, publication
+from . import convert, publication, sources
 from .geo import GeoFile
 from .profiles import PROFILES, SOURCE
 from .xray import validate_profile
@@ -46,8 +45,7 @@ def stage_geo(cache: Path, stage: Path, refresh: bool, log) -> list[str]:
             not path.is_file() or not path.stat().st_size or time.time() - path.stat().st_mtime >= GEO_MAX_AGE
         ):
             try:
-                req = urllib.request.Request(f"{GEO_BASE}/{name}", headers={"User-Agent": "incy-routing"})
-                with urllib.request.urlopen(req, timeout=300) as response, candidate.open("wb") as file:
+                with sources.open_url(f"{GEO_BASE}/{name}", 300) as response, candidate.open("wb") as file:
                     shutil.copyfileobj(response, file)
                 data = GeoFile(candidate)
                 try:

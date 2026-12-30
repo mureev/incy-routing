@@ -46,3 +46,10 @@ def rule_validator(monkeypatch):
     checked = []
     monkeypatch.setattr(build, "validate_profile", lambda profile, geo: checked.append(profile))
     return checked
+
+
+def pytest_sessionfinish(session, exitstatus):
+    """Keep local checks as strict as CI when a dependency or fixture is missing."""
+    reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+    if exitstatus == pytest.ExitCode.OK and reporter.stats.get("skipped"):
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED

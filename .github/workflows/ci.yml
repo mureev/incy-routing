@@ -51,15 +51,18 @@ jobs:
           cache-dependency-path: requirements-dev.lock
       - run: pip install --require-hashes --no-deps -r requirements-dev.lock
       - name: lint
-        run: ruff check .
+        run: |
+          ruff check .
+          ruff format --check .
       - name: unit
         # No network: the upstream lists are a committed snapshot and the geo files are synthetic.
         # A skipped test is not a passing test, so any skip fails the job.
         run: |
-          pytest -q -p no:randomly --strict-markers -rs | tee /tmp/unit.log
+          python -m coverage run -m pytest -q -p no:randomly --strict-markers -rs | tee /tmp/unit.log
           if grep -qE '[0-9]+ skipped' /tmp/unit.log; then
             echo "::error::tests were skipped -- a skipped test is not a passing test"; exit 1
           fi
+          python -m coverage report
 
       - name: Check the supported Python floor
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -68,8 +71,9 @@ jobs:
       - name: Test on Python 3.12
         run: |
           python -m pip install --require-hashes --no-deps -r requirements-dev.lock
-          python -m pytest -q -p no:randomly --strict-markers -rs | tee /tmp/floor.log
-          ! grep -qE '[0-9]+ skipped' /tmp/floor.log
+          python -m coverage run -m pytest -q -p no:randomly --strict-markers -rs | tee /tmp/floor.log
+          if grep -qE '[0-9]+ skipped' /tmp/floor.log; then exit 1; fi
+          python -m coverage report
 
   routing:
     name: routing (real Xray)

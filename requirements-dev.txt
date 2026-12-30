@@ -6,3 +6,4 @@
 # The same versions as mureev/weather on purpose.
 pytest==9.1.1        # the suite
 ruff==0.16.10        # lint, the first step of the gate
+coverage==7.18.1     # line coverage of the service

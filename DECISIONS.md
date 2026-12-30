@@ -83,6 +83,21 @@ from 3x-ui's JSON-subscription code, and sent a Russian-hosted test site into th
 
 **What would change it.** Nothing; it is how Xray works. It matters for anyone writing full Xray configs.
 
+### Keep the routing cases independent of the runner's DNS
+
+With system DNS, the same name can resolve to a Russian IP on one runner
+and a foreign IP on another. That changes whether Xray reaches the default
+outbound under `IPIfNonMatch`.
+
+Give every test name a static answer. Keep explicit answers and use the
+foreign control IP for other names regardless of the expected outbound.
+Use a Russian answer for `habr.com` so losing its explicit proxy rule cannot
+pass by falling through to the proxy default. Use numeric loopback instead
+of Xray's system resolver. Recheck the control addresses when geodata changes.
+
+These cases test the compiled routing rules. A device can use different
+DNS answers, geodata or rule ordering.
+
 ## 7. Publish all or nothing, and keep `LastUpdated` stable
 
 **Decision.** `--strict`, a sanity gate per profile, atomic renames, and only changed files. `LastUpdated` moves

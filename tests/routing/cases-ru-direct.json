@@ -1,5 +1,6 @@
 {
  "hosts": {
+  "habr.com": "77.88.55.242",
   "ru-hosted.sr2incy-test.net": "77.88.55.242",
   "eu-hosted.sr2incy-test.net": "1.1.1.1",
   "tvrain.ru": "104.21.32.1"

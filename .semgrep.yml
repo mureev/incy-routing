@@ -1,0 +1,30 @@
+rules:
+  - id: python-dynamic-code
+    languages: [python]
+    message: Avoid executing dynamic Python code
+    severity: ERROR
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+  - id: python-shell-dispatch
+    languages: [python]
+    message: Use an argument vector for local subprocesses
+    severity: ERROR
+    pattern-either:
+      - pattern: subprocess.$F(..., shell=True, ...)
+      - pattern: os.system(...)
+  - id: python-unsafe-deserialization
+    languages: [python]
+    message: Avoid unsafe object deserialization
+    severity: ERROR
+    pattern-either:
+      - pattern: pickle.loads(...)
+      - pattern: pickle.load(...)
+      - pattern: yaml.unsafe_load(...)
+  - id: workflow-mutable-action
+    languages: [yaml]
+    paths:
+      include: ["**/.github/**/*.yml", "**/.github/**/*.yaml"]
+    message: Pin remote actions to a full commit
+    severity: ERROR
+    pattern-regex: '(?m)^\s*(?:-\s*)?uses:\s*["'']?[\w.-]+/[^@\s]+@(?![0-9a-f]{40}\b)\S+'

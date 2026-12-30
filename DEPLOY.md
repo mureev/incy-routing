@@ -5,12 +5,13 @@ CI publishes the image. The server independently decides whether to keep it.
 
 ## What a push does
 
-1. **CI** (`.github/workflows/ci.yml`) runs three jobs:
+1. **CI** (`.github/workflows/ci.yml`) requires four checks:
+   - security scans and Docker base pins;
    - lint and the unit suite;
    - the routing check against real Xray;
    - an image build for `linux/amd64` that is started offline against the snapshot and must build, serve, and
      report this commit.
-2. **`release`** runs only when all three pass on a push to `master`. It publishes that same image, not a rebuild,
+2. **`release`** runs only when the Merge gate passes on a push to `master`. It publishes that same image, not a rebuild,
    to GHCR as `ghcr.io/mureev/incy-routing:master` and `:sha-<short>`.
 3. **The server** polls `:master` every two minutes.
    - A new digest is pulled, started, and checked through the reverse proxy.
@@ -52,3 +53,12 @@ Revert the change on a new branch from current `master`. Open a pull request and
 required approvals and passing CI before merging. The server picks up the released image automatically.
 Only an authorized operator may intervene on the server.
 [Verify the deployment](#verify-a-deployment) after the rollback.
+
+## Release checks
+
+The Merge gate requires a complete run on the checked revision. Rerun **all** jobs after
+a cancellation. A partial rerun cannot stand in for a complete attempt. Inspect the Security
+checks summary for the compared commits, scanner versions and counts. Check the digest on
+every Dockerfile stage and review Docker updates together. Run the policy tests locally with
+`python3 -I -m unittest discover -s ci`. Publication verifies the tested archive and leaves the
+moving tag alone when a newer commit has reached master.

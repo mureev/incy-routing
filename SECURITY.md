@@ -15,5 +15,7 @@ public issue.
 
 ## What to expect
 
-This is a personal instance. There is no bounty and no promised response time. A fix, once there is one, is live
-within minutes of reaching `master`.
+This is a personal instance. There is no bounty and no promised response time.
+A fix typically goes live within minutes of merging into `master` if the
+build, release and deployment checks succeed. A failed health check can
+leave the previous version running.

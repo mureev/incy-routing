@@ -13,8 +13,11 @@ not a public service.
 ```bash
 make check      # lint + unit tests, no network
 make routing    # build from the committed snapshot and ask real Xray where 72 destinations go
-git push        # to master: tested, published as ghcr.io/mureev/incy-routing, live in minutes
 ```
+
+Work on a branch and open a pull request. After review, required approvals and passing CI, merging into
+`master` starts the release pipeline. Once the image is published, the server checks it before keeping it.
+[Verify the running build and profile](DEPLOY.md#verify-a-deployment).
 
 ## The profiles
 

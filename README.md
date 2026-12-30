@@ -1,64 +1,98 @@
-# incy-routing
+<!-- last_reviewed: 2026-12-30 -->
+# Split routing for INCY
 
-[![ci](https://github.com/mureev/incy-routing/actions/workflows/ci.yml/badge.svg?branch=master&event=push)](https://github.com/mureev/incy-routing/actions/workflows/ci.yml)
+Keep your tunnel on and choose which connections use it. Run this service on
+your own server to turn [Shadowrocket rules](https://github.com/misha-tgshv/shadowrocket-configuration-file)
+into three [INCY](https://github.com/INCY-DEV/incy-platforms) profiles. The
+server rebuilds them daily. Your phone fetches the profile you choose.
 
-[misha-tgshv's Shadowrocket split-routing configs](https://github.com/misha-tgshv/shadowrocket-configuration-file),
-rebuilt every day as [INCY](https://github.com/INCY-DEV/incy-platforms) routing profiles and served over HTTP, so
-the phone keeps them current by itself through INCY's autorouting. Switching between "Russian services direct"
-and "only blocked sites through the tunnel" becomes picking a profile in the app, not turning the VPN off.
+You need a working tunnel in INCY, Docker and an HTTPS address your phone can
+reach. This project provides routing rules only. It does not carry your traffic
+or supply a VPN account.
 
-The owner directs; Claude Code builds. One instance runs on the owner's server for his household: a personal tool,
-not a public service.
+## Choose a profile
 
-```bash
-make check      # lint + unit tests, no network
-make routing    # build from the committed snapshot and ask real Xray where 72 destinations go
-```
+| Name in INCY | When to use it | Unmatched traffic | File |
+|---|---|---|---|
+| **RU direct** | Send Russian services, banks and Russian IPs direct. Community proxy rules take priority where supported. | Tunnel | `ru-direct.json` |
+| **Blocked only** | Tunnel only destinations on the proxy lists. An unlisted site can see your direct IP. | Direct | `blocked-only.json` |
+| **SR geo (literal)** | Follow the source geo policy. A Russian service with a foreign IP can go through the tunnel. | Tunnel | `sr-geo-literal.json` |
 
-Work on a branch and open a pull request. After review, required approvals and passing CI, merging into
-`master` starts the release pipeline. Once the image is published, the server checks it before keeping it.
-[Verify the running build and profile](DEPLOY.md#verify-a-deployment).
+Start with **RU direct** if you want Russian services to work directly even
+when they use foreign hosting. IP checkers can go direct too. One IP check
+cannot tell you how other sites are routed.
 
-## The profiles
+## Run locally
 
-| File | Name in INCY | Built from | Everything else | Goes direct |
-|---|---|---|---|---|
-| `ru-direct.json` | RU direct | `sr_ru_geo.conf` + `geosite:category-ru` + misha's bank list + his community list forced to the proxy | tunnel | Russian services by name, then any Russian IP; ~100 bank domains outside the Russian zones; IP checkers; the LAN |
-| `blocked-only.json` | Blocked only | `sr_ru_basic.conf`; `geoip:telegram` stands in for its IP-ASN rules | direct | everything not on the lists |
-| `sr-geo-literal.json` | SR geo (literal) | `sr_ru_geo.conf` as is | tunnel | Russian IPs (names resolved first), IP checkers, the LAN |
-
-INCY updates a profile in place when its `Name` matches, so these names never change.
-
-**RU direct** is the one to use. In 2026, foreign hosting tends to stall when reached directly from Russia, and
-calls need port rules an INCY profile cannot express. "Everything abroad through the tunnel, Russia direct"
-sidesteps both. The difference from the literal port: Shadowrocket decides a Russian site by its IP, but under
-INCY a name that isn't listed as direct is resolved through the tunnel. A Russian service with foreign edges
-(Yandex, VK) can then come back foreign, so RU direct matches Russian services by name first.
-
-## Using it
-
-```bash
+```sh
+set -eu
 docker run -d --name incy-routing -p 127.0.0.1:8080:8080 -v incy-routing:/data \
   --read-only --tmpfs /tmp --cap-drop ALL ghcr.io/mureev/incy-routing:master
+echo "Container started. Check the first build below."
 ```
 
-Put it behind your reverse proxy at a path of your choosing (it serves from `/`), then open, on the phone:
+The published image targets Linux amd64. Use curl for the checks below.
+The first build downloads lists and geodata. While it runs, `/healthz` can return 200 and a profile can return 503.
 
-```
-incy://autorouting/onadd/https://<your host>/<your path>/ru-direct.json
+```sh
+set -eu
+base=http://127.0.0.1:8080
+curl -fsS "$base/status"
+profile=$(curl -fsS "$base/ru-direct.json")
+printf '%s\n' "$profile" | grep -F '"Name": "RU direct"'
+echo "RU direct is available"
 ```
 
-INCY adds the profile, switches it on, and re-fetches it every 24 hours (12 hours to 7 days, in the profile's
-settings). A one-off import without auto-update is `incy://routing/onadd/<base64 of the JSON>`; `python -m
-incy_routing.convert` writes one as `<slug>.deeplink`.
+Check that `last_success` has a timestamp, `last_error` is null, `stale`
+is false and all three profiles are present. If a request fails, check
+`docker logs incy-routing` and [recovery steps](DEPLOY.md) before retrying.
+
+## Import
+
+Put the service behind an HTTPS reverse proxy. Strip the public path prefix
+when forwarding to the container. On your phone, open the HTTPS profile URL
+first. Check that you receive the same JSON and name. Then open this link
+with your own host, path and chosen filename:
+
+```text
+incy://autorouting/onadd/https://example.org/routing/ru-direct.json
+```
+
+Check the active name in INCY. Importing the same name can update an existing
+profile. Keep a copy of any custom settings. Check the refresh interval in the
+app and verify the next refresh updates the same entry.
+
+For **RU direct**, compare the route for `gosuslugi.ru` (direct) with
+`github.com` (tunnel with a foreign IP). Check the selected outbound in
+client diagnostics or on your own tunnel. For an overlap such as
+`seasonvar.ru`, the proxy rule wins only if the client follows `RouteOrder`.
+Record the app version and repeat after refresh. A successful download or
+Xray test alone cannot establish what the phone did.
+
+## Main flows
+
+- **F1 · Import.** A user [chooses a profile](#choose-a-profile) and opens
+  the [HTTPS subscription](#import). INCY applies the rules using its own
+  DNS and geodata. See [policy and limitations](DECISIONS.md).
+- **F2 · Refresh.** The daily job [builds a generation](#how-a-build-works).
+  A failed candidate leaves the previous profiles available. The next
+  client refresh fetches the published rules. See [operations](#operations).
+
+## Operations
+
+[Check a deployment or roll back](DEPLOY.md). Inspect `last_error` even when
+`stale` is false. A failed refresh can leave a recent generation online.
+For a one-time import, see `python -m incy_routing.convert --help`.
+Use `--strict` to stop on failed downloads. The resulting `<slug>.deeplink`
+does not enable automatic updates.
 
 | Endpoint | |
 |---|---|
-| `GET /<slug>.json` | a profile; `ETag`, `Last-Modified`, `Cache-Control: no-cache` |
+| `GET /<slug>.json` | a profile with `ETag`, `Last-Modified`, `Cache-Control: no-cache` |
 | `GET /status` | build, last attempt and success, `stale`, what is published |
 | `GET /healthz` | 200 while the process is up, and nothing more |
 
-Anything else is 404; nothing is listed.
+Other GET paths return 404. HEAD returns the same headers without a body.
 
 | Environment | Default | |
 |---|---|---|
@@ -67,10 +101,10 @@ Anything else is 404; nothing is listed.
 | `INCY_STALE_HOURS` | `50` | `/status` says `stale` past this |
 | `INCY_DATA_DIR` | `/data` | state, cache, geo files, published profiles |
 | `INCY_PORT` | `8080` | |
-| `INCY_SOURCE` | misha's repo | where the configs and lists come from |
-| `INCY_MIRROR` | — | read upstream from `<dir>/<host>/<path>`, offline (tests) |
+| `INCY_SOURCE` | misha's repo | HTTPS source or local config directory. [Source policy](DECISIONS.md#13-keep-remote-dependencies-inside-the-configured-sources) |
+| `INCY_MIRROR` | — | read lists from `<dir>/<host>/<path>`. For offline use also disable geo refresh |
 | `INCY_XRAY` | `xray` | Xray executable. The image includes the checksum-pinned version used by the routing suite. |
-| `INCY_GEO_REFRESH` | `1` | `0`: never download geo files; they must already be in `<data>/geo` |
+| `INCY_GEO_REFRESH` | `1` | `0`: use files already in `<data>/geo` |
 
 If a local profile fails the basic checks, its URL returns 503 and `/status` reports `stale`.
 Other valid profiles stay available. The next successful build repairs the damaged profile.
@@ -78,40 +112,43 @@ The service checks for missing or damaged profiles at startup and retries failed
 
 ## How a build works
 
-1. **Translate.** Every config and the rule lists it pulls in are translated (`incy_routing/convert.py`;
-   the rules are in its docstring and [`DECISIONS.md`](DECISIONS.md)).
-2. **Check every tag.** Each `geosite:`/`geoip:` tag is checked against
-   [Loyalsoldier's geo files](https://github.com/Loyalsoldier/v2ray-rules-dat), the ones INCY bundles. Xray
-   refuses to start on an unknown tag, and INCY's own documentation example uses one: `geosite:ru`.
-3. **Prune.** Entries a tag already covers are dropped.
-4. **Publish all or nothing.**
-   - Any list or include that fails to load stops the run.
-   - So does a profile that falls below its sanity gate (`incy_routing/profiles.py`).
-   - The pinned Xray executable must load each generated profile. Downloaded geodata is staged and checked
-     before it can replace the cache.
-   - The server switches to a complete generation in one atomic rename.
-   - When a run is stopped, phones keep the last good profile.
-5. **Keep `LastUpdated` unless the rules change.** A newer `LastUpdated` makes INCY re-download about 27 MB of
-   geo files.
-
-Not expressible in an INCY profile, and reported in the build log:
-- port rules (the voice-call ports);
-- `IP-ASN`, `USER-AGENT`, proxy groups;
-- MITM modules.
+1. [Translate](incy_routing/convert.py) the source configs and rule lists.
+   RU direct and SR geo use `sr_ru_geo.conf`. Blocked only uses
+   `sr_ru_basic.conf` and adds `geoip:telegram` for Telegram IPs.
+   The converter reports unsupported port, ASN, user agent and proxy group
+   rules. Voice calls can behave differently from Shadowrocket.
+2. Check tags against [Loyalsoldier geodata](https://github.com/Loyalsoldier/v2ray-rules-dat)
+   and remove redundant entries. A phone may have different geodata.
+3. Check required routes, order and DNS strategy against [each profile's
+   policy](incy_routing/profiles.py). Xray must load all three candidates.
+4. Switch the whole generation with one atomic rename. Keep `LastUpdated`
+   stable when rules are unchanged to avoid unnecessary client downloads.
 
 ## Development
 
-```bash
-python3 -m venv .venv && . .venv/bin/activate
-pip install --require-hashes --no-deps -r requirements-dev.lock
-make check      # the upstream lists are a committed snapshot, the geo files synthetic
-make routing    # Xray v26.12.22 and v26.9.9 with checksum-pinned geo files
-make canary     # the same against today's lists and geo data (CI runs it Mondays)
+Use Python 3.12+ and a clean virtual environment. For the routing suite use
+Linux x86-64. The first run downloads pinned binaries and geodata.
+
+```sh
+set -eu
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install --require-hashes --no-deps -r requirements-dev.lock
+make check
+python -I -m unittest discover -s ci
+echo "Local checks passed"
 ```
 
-`master` is production: see [`DEPLOY.md`](DEPLOY.md). Working on this with an AI agent: [`AGENTS.md`](AGENTS.md).
+`make routing` checks 72 destinations on Xray v26.12.22 and v26.9.9.
+`make canary` uses current upstream lists and geodata. See [the contributor
+guide](AGENTS.md), [delivery](DEPLOY.md) and [security reporting](SECURITY.md).
 
-## Credits
+## Consumers & Dependencies
+
+INCY reads the JSON profiles. The server uses the Python standard library and
+Xray for validation. Upstream maintainers control the lists and geodata.
+
+### Credits
 
 - **Configs and lists:** [misha-tgshv/shadowrocket-configuration-file](https://github.com/misha-tgshv/shadowrocket-configuration-file)
   and the «Про Shadowrocket на русском» community.
@@ -121,7 +158,7 @@ make canary     # the same against today's lists and geo data (CI runs it Monday
 - **Routing core:** [Xray-core](https://github.com/XTLS/Xray-core).
 - **Profile format:** [INCY's documentation](https://github.com/INCY-DEV/incy-docs).
 
-The lists are fetched at run time and served as derived profiles; their content is their authors'.
+Upstream authors retain rights to their lists.
 
 ## Legal
 

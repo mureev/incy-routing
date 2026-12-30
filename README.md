@@ -105,7 +105,7 @@ Not expressible in an INCY profile, and reported in the build log:
 python3 -m venv .venv && . .venv/bin/activate
 pip install --require-hashes --no-deps -r requirements-dev.lock
 make check      # the upstream lists are a committed snapshot, the geo files synthetic
-make routing    # real Xray v26.9.9 + pinned geo release, checked by SHA-256
+make routing    # Xray v26.12.22 and v26.9.9 with checksum-pinned geo files
 make canary     # the same against today's lists and geo data (CI runs it Mondays)
 ```
 

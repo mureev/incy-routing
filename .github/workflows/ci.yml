@@ -148,6 +148,12 @@ jobs:
           curl -fsS http://127.0.0.1:8080/status | tee /tmp/status.json
           grep -q "\"$GITHUB_SHA\"" /tmp/status.json || { echo "::error::/status does not report this commit"; exit 1; }
           grep -q '"last_error": null' /tmp/status.json || { echo "::error::the build inside the image failed"; exit 1; }
+      - name: Compare the shipped validator with the verified release
+        run: |
+          mkdir "$RUNNER_TEMP/validator"
+          python3 -I ci/xray.py . "$RUNNER_TEMP/validator"
+          docker cp app:/usr/local/bin/xray "$RUNNER_TEMP/shipped"
+          cmp "$RUNNER_TEMP/validator/xray" "$RUNNER_TEMP/shipped"
       - name: container log
         if: failure()
         run: docker logs app || true

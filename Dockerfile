@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-# Pin the same Xray release as tools/routing_check.sh. Copy only its executable.
+# The routing suite reads the validator pin here. Copy only its executable.
 FROM --platform=$BUILDPLATFORM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS xray
 ARG TARGETARCH
 RUN python - "$TARGETARCH" <<'PYTHON'
@@ -12,12 +12,12 @@ import urllib.request
 import zipfile
 
 asset, digest = {
-    "amd64": ("Xray-linux-64.zip", "1eb9175d0f0a8f8149c9230a7fc5ae66ce332ed20a53155ce61fe62e3f58b7df"),
-    "arm64": ("Xray-linux-arm64-v8a.zip", "3e38d72dfc5eb65c91df0e5583e9b6676c32232041da47de6ae73946b526d66c"),
+    "amd64": ("Xray-linux-64.zip", "sha256:70d9c5eaee8950b117c1a00ee118ae1e65d3bfd4217c7447a4b37b0cb9d7d34e"),
+    "arm64": ("Xray-linux-arm64-v8a.zip", "sha256:8285bb6947cd549abdee391ec022860bdf1230a410b4fc57bd2ecbedbe9c4bd6"),
 }[sys.argv[1]]
-with urllib.request.urlopen(f"https://github.com/XTLS/Xray-core/releases/download/v26.9.9/{asset}", timeout=120) as response:
+with urllib.request.urlopen(f"https://github.com/XTLS/Xray-core/releases/download/v26.12.22/{asset}", timeout=120) as response:
     archive = response.read()
-if hashlib.sha256(archive).hexdigest() != digest:
+if "sha256:" + hashlib.sha256(archive).hexdigest() != digest:
     raise SystemExit("Xray archive checksum mismatch")
 with zipfile.ZipFile(io.BytesIO(archive)) as release:
     release.extract("xray", "/")

@@ -38,7 +38,7 @@ def client(service):
     httpd.shutdown()
 
 
-def test_serves_each_profile_as_json(client):
+def test_f1_serves_each_profile_as_json(client):
     for slug, name in [
         ("ru-direct", "RU direct"),
         ("blocked-only", "Blocked only"),
@@ -141,7 +141,7 @@ def test_corrupt_profile_is_rebuilt(service, data_dir, client, body):
     assert json.loads(client("GET", "/ru-direct.json")[1])["Name"] == "RU direct"
 
 
-def test_failed_refresh_keeps_valid_profiles_and_retries(service, data_dir, client, mirror):
+def test_f2_failed_refresh_keeps_valid_profiles_and_retries(service, data_dir, client, mirror):
     good, body = client("GET", "/blocked-only.json")
     path = data_dir / "current" / "ru-direct.json"
     original = path.read_bytes()
@@ -222,3 +222,63 @@ def test_rejects_changed_routing_policy(client, data_dir, slug, field, value):
     status = json.loads(client("GET", "/status")[1])
     assert status["stale"] and slug not in status["profiles"]
     assert len(status["profiles"]) == 2
+
+
+def test_smoke_f1_checks_served_bytes_and_f2_requires_new_refresh(client, monkeypatch):
+    from tools.smoke import verify
+
+    monkeypatch.setenv("APP_BUILD", "candidate")
+
+    def get(path):
+        return client("GET", "/" + path)[1]
+
+    stamp = verify(get, "candidate")
+    with pytest.raises(ValueError, match="interval"):
+        verify(get, "candidate", datetime.fromisoformat(stamp))
+    with pytest.raises(ValueError, match="revision"):
+        verify(get, "other")
+    with pytest.raises(ValueError, match="bytes"):
+        verify(lambda path: get(path) + (b" " if path.endswith(".json") else b""), "candidate")
+    status = json.loads(get("status"))
+    status["last_error"] = "download failed"
+    with pytest.raises(ValueError, match="failed refresh"):
+        verify(lambda path: json.dumps(status).encode() if path == "status" else get(path), "candidate")
+
+
+def test_smoke_rechecks_when_the_generation_changes(client, monkeypatch):
+    from tools.smoke import verify
+
+    monkeypatch.setenv("APP_BUILD", "candidate")
+    reads = 0
+
+    def get(path):
+        nonlocal reads
+        body = client("GET", "/" + path)[1]
+        if path == "status":
+            reads += 1
+            if reads == 1:
+                return body + b" "
+        return body
+
+    assert verify(get, "candidate")
+    assert reads == 4
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"stale": True},
+        {"last_attempt": None},
+        {"last_attempt": "2018-01-01T00:00:00Z", "last_success": "2018-01-01T00:00:00Z"},
+    ],
+)
+def test_smoke_refuses_stale_or_incomplete_refresh(client, changes):
+    from tools.smoke import CheckFailed, verify
+
+    status = json.loads(client("GET", "/status")[1])
+    status.update(changes)
+    with pytest.raises(CheckFailed, match=r"interval|stale|refresh"):
+        verify(
+            lambda path: json.dumps(status).encode() if path == "status" else client("GET", "/" + path)[1],
+            status["build"],
+        )

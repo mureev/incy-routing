@@ -47,6 +47,32 @@ Wait for a successful rebuild after rollout (`last_success` in `/status`). Check
 in the served profile and test affected and unaffected destinations with that profile in Xray
 before reporting the routing change live.
 
+### Check all profiles
+
+Use Python 3.12+ from the release checkout. Set `BASE` to the public HTTPS prefix
+and `REVISION` to the full expected commit SHA. Use the actual UTC rollout
+time for `ROLLOUT` (for example `2026-12-30T12:00:00Z`).
+
+```sh
+set -eu
+python3 tools/smoke.py "$BASE" "$REVISION" --environment production
+echo "The service is serving a complete generation"
+```
+
+This checks liveness, revision, the server freshness flag, an independent
+50-hour maximum age, the last attempt and all three
+policies and file hashes. A newer service can still serve older rules.
+After the scheduled refresh, repeat with
+`python3 tools/smoke.py "$BASE" "$REVISION" --environment production --since "$ROLLOUT"`.
+The timestamp is the start of the successful attempt. Check the [actual
+routes on the device](README.md#import) separately.
+
+The command retries a generation mismatch once. On persistent failure,
+compare the build and last success, inspect logs and check the same URLs
+at the origin and proxy. Keep the last working volume. Escalate unresolved
+service failures to the operator with the revision and UTC times. Omit
+private paths and credentials from reports.
+
 ## Rolling back
 
 Revert the change on a new branch from current `master`. Open a pull request and wait for review,

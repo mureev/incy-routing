@@ -20,13 +20,20 @@ PROFILES = [
         "name": "RU direct",
         "conf": "{source}/conf/sr_ru_geo.conf",
         "args": [
-            "--add-direct-site", "geosite:category-ru",
-            "--add-direct-list", "{source}/rules/domains_banking.list",
-            "--add-proxy-list", "{source}/rules/domains_community.list",
+            "--add-direct-site",
+            "geosite:category-ru",
+            "--add-direct-list",
+            "{source}/rules/domains_banking.list",
+            "--add-proxy-list",
+            "{source}/rules/domains_community.list",
         ],
-        "expect": {"GlobalProxy": "true", "min": {"DirectSites": 50, "ProxySites": 100},
-                   "DomainStrategy": "IPIfNonMatch", "RouteOrder": "block-proxy-direct",
-                   "must": {"geosite:category-ru": "DirectSites", "geoip:ru": "DirectIp"}},
+        "expect": {
+            "GlobalProxy": "true",
+            "min": {"DirectSites": 50, "ProxySites": 100},
+            "DomainStrategy": "IPIfNonMatch",
+            "RouteOrder": "block-proxy-direct",
+            "must": {"geosite:category-ru": "DirectSites", "geoip:ru": "DirectIp"},
+        },
     },
     {
         # Inclusion: only the curated blocked list through the tunnel. geoip:telegram stands in for the
@@ -35,9 +42,13 @@ PROFILES = [
         "name": "Blocked only",
         "conf": "{source}/conf/sr_ru_basic.conf",
         "args": ["--add-proxy-ip", "geoip:telegram"],
-        "expect": {"GlobalProxy": "false", "min": {"ProxySites": 100, "ProxyIp": 50},
-                   "DomainStrategy": "AsIs", "RouteOrder": "block-proxy-direct",
-                   "must": {"geoip:telegram": "ProxyIp"}},
+        "expect": {
+            "GlobalProxy": "false",
+            "min": {"ProxySites": 100, "ProxyIp": 50},
+            "DomainStrategy": "AsIs",
+            "RouteOrder": "block-proxy-direct",
+            "must": {"geoip:telegram": "ProxyIp"},
+        },
     },
     {
         # sr_ru_geo.conf with nothing added: Russian sites decided by their IP, exactly as in Shadowrocket.
@@ -45,8 +56,12 @@ PROFILES = [
         "name": "SR geo (literal)",
         "conf": "{source}/conf/sr_ru_geo.conf",
         "args": [],
-        "expect": {"GlobalProxy": "true", "min": {"ProxySites": 1},
-                   "DomainStrategy": "IPIfNonMatch", "RouteOrder": "block-proxy-direct",
-                   "must": {"geoip:ru": "DirectIp"}},
+        "expect": {
+            "GlobalProxy": "true",
+            "min": {"ProxySites": 1},
+            "DomainStrategy": "IPIfNonMatch",
+            "RouteOrder": "block-proxy-direct",
+            "must": {"geoip:ru": "DirectIp"},
+        },
     },
 ]

@@ -15,8 +15,9 @@ before you:
 
 ## `master` is production
 
-A green push to `master` is live within minutes: CI tests it, publishes the image, and the server deploys it
-behind a health check that rolls itself back. Work in progress goes on a branch.
+Work on a branch and open a pull request. Wait for review, required approvals and passing checks
+before merging. [Verify the running build and profiles](DEPLOY.md#verify-a-deployment) after rollout.
+A failed health check can leave the previous version running.
 
 ## This repository is public
 

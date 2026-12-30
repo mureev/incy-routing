@@ -1,7 +1,7 @@
 # Delivery
 
-There is no deploy command. A green push to `master` is the deploy, and nothing in this repository can reach
-the server.
+Merge a reviewed pull request into `master` after the required checks pass.
+CI publishes the image. The server independently decides whether to keep it.
 
 ## What a push does
 
@@ -36,6 +36,19 @@ Losing it costs one rebuild at start-up and one geo download per phone. The serv
 generation through `/data/current`. An upgrade serves the existing `/data/public` files while it builds its
 first validated generation, and keeps that directory available to an older image during rollback.
 
+## Verify a deployment
+
+Compare `build` in `/status` with the merged commit on `master`. Fetch `ru-direct.json` through the proxy
+and check for `"Name": "RU direct"`. The previous image can also serve that profile, so verify both.
+
+For routing changes, a new image can keep serving profiles from the previous generation.
+Wait for a successful rebuild after rollout (`last_success` in `/status`). Check the changed rule
+in the served profile and test affected and unaffected destinations with that profile in Xray
+before reporting the routing change live.
+
 ## Rolling back
 
-`git revert` the commit and push. The server deploys the revert like any other commit.
+Revert the change on a new branch from current `master`. Open a pull request and wait for review,
+required approvals and passing CI before merging. The server picks up the released image automatically.
+Only an authorized operator may intervene on the server.
+[Verify the deployment](#verify-a-deployment) after the rollback.

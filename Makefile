@@ -20,9 +20,11 @@ check: lint test
 
 lint:
 	ruff check .
+	ruff format --check .
 
 test:
-	pytest -q -p no:randomly --strict-markers -rs
+	python -m coverage run -m pytest -q -p no:randomly --strict-markers -rs
+	python -m coverage report
 
 routing:
 	tools/routing_check.sh

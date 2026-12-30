@@ -32,3 +32,11 @@ filterwarnings = [
   "error::PendingDeprecationWarning",
 ]
 xfail_strict = true
+
+[tool.coverage.run]
+source = ["incy_routing"]
+data_file = ".cache/.coverage"
+
+[tool.coverage.report]
+precision = 2
+fail_under = 70

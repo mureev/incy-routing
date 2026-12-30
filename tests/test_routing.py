@@ -9,8 +9,9 @@ from tools.xray_check import fixture_hosts
 
 def test_fixture_hosts_preserve_overrides_and_skip_ip_literals():
     names = ["мвд.рф", "habr.com", "example.org", "8.8.8.8", "::1"]
-    hosts = fixture_hosts([{"dest": name} for name in names], {"xn--b1aew.xn--p1ai": "77.88.55.242",
-                                                               "habr.com": "77.88.55.242"})
+    hosts = fixture_hosts(
+        [{"dest": name} for name in names], {"xn--b1aew.xn--p1ai": "77.88.55.242", "habr.com": "77.88.55.242"}
+    )
     assert hosts == {"xn--b1aew.xn--p1ai": "77.88.55.242", "habr.com": "77.88.55.242", "example.org": "1.1.1.1"}
     assert compile_profile({}, hosts)["dns"]["servers"] == ["127.0.0.1"]
 

@@ -39,7 +39,11 @@ def client(service):
 
 
 def test_serves_each_profile_as_json(client):
-    for slug, name in [("ru-direct", "RU direct"), ("blocked-only", "Blocked only"), ("sr-geo-literal", "SR geo (literal)")]:
+    for slug, name in [
+        ("ru-direct", "RU direct"),
+        ("blocked-only", "Blocked only"),
+        ("sr-geo-literal", "SR geo (literal)"),
+    ]:
         resp, body = client("GET", f"/{slug}.json")
         assert resp.status == 200
         assert resp.getheader("Content-Type") == "application/json; charset=utf-8"
@@ -58,8 +62,19 @@ def test_head_has_no_body(client):
     assert resp.status == 200 and body == b"" and int(resp.getheader("Content-Length")) > 1000
 
 
-@pytest.mark.parametrize("path", ["/", "/public/ru-direct.json", "/../status.json", "/.ru-direct.json.tmp",
-                                  "/ru-direct.deeplink", "/status.json", "/geo/geosite.dat", "/nope.json"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/",
+        "/public/ru-direct.json",
+        "/../status.json",
+        "/.ru-direct.json.tmp",
+        "/ru-direct.deeplink",
+        "/status.json",
+        "/geo/geosite.dat",
+        "/nope.json",
+    ],
+)
 def test_nothing_else_is_served(client, path):
     resp, _ = client("GET", path)
     assert resp.status == 404
@@ -163,9 +178,15 @@ def test_scheduler_retries_after_status_write_failure(service, data_dir, monkeyp
     assert not service.status()["stale"]
 
 
-@pytest.mark.parametrize(("field", "value"), [
-    ("DirectIp", None), ("BlockSites", [{}]), ("LastUpdated", "²"), ("LastUpdated", "9" * 100),
-])
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("DirectIp", None),
+        ("BlockSites", [{}]),
+        ("LastUpdated", "²"),
+        ("LastUpdated", "9" * 100),
+    ],
+)
 def test_bad_field_is_replaced_on_rebuild(service, data_dir, field, value):
     path = data_dir / "current" / "blocked-only.json"
     data = json.loads(path.read_bytes())
@@ -177,15 +198,18 @@ def test_bad_field_is_replaced_on_rebuild(service, data_dir, field, value):
     assert not service.needs_build_on_start()
 
 
-@pytest.mark.parametrize(("slug", "field", "value"), [
-    ("ru-direct", "RouteOrder", None),
-    ("ru-direct", "RouteOrder", "block-direct-proxy"),
-    ("sr-geo-literal", "DomainStrategy", "AsIs"),
-    ("blocked-only", "DomainStrategy", "IPIfNonMatch"),
-    ("ru-direct", "ProxyIp", ["geoip:RU"]),
-    ("blocked-only", "DirectIp", ["geoip:telegram"]),
-    ("ru-direct", "BlockSites", ["geosite:category-ru"]),
-])
+@pytest.mark.parametrize(
+    ("slug", "field", "value"),
+    [
+        ("ru-direct", "RouteOrder", None),
+        ("ru-direct", "RouteOrder", "block-direct-proxy"),
+        ("sr-geo-literal", "DomainStrategy", "AsIs"),
+        ("blocked-only", "DomainStrategy", "IPIfNonMatch"),
+        ("ru-direct", "ProxyIp", ["geoip:RU"]),
+        ("blocked-only", "DirectIp", ["geoip:telegram"]),
+        ("ru-direct", "BlockSites", ["geosite:category-ru"]),
+    ],
+)
 def test_rejects_changed_routing_policy(client, data_dir, slug, field, value):
     path = data_dir / "current" / f"{slug}.json"
     profile = json.loads(path.read_bytes())

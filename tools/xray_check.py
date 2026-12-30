@@ -14,6 +14,7 @@ tools/routing_check.sh sets all of this up from pinned downloads)
 CASES.json: {"hosts": {name: ip, ...}, "cases": [{"dest": "gosuslugi.ru", "expect": "direct", "why": "..."}, ...]}
             "dest" may be a hostname or an IP; "hosts" pins test names to IPs for the geoip cases.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -93,15 +94,20 @@ def check_routes(cfg: dict, cases: list[dict], xray_dir: str, work: Path) -> int
     (work / "config.json").write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
 
     env = {"XRAY_LOCATION_ASSET": xray_dir, "PATH": "/usr/bin:/bin"}
-    test = subprocess.run([f"{xray_dir}/xray", "run", "-test", "-c", str(work / "config.json")],
-                          capture_output=True, text=True, env=env)
+    test = subprocess.run(
+        [f"{xray_dir}/xray", "run", "-test", "-c", str(work / "config.json")], capture_output=True, text=True, env=env
+    )
     ok_line = (test.stdout + test.stderr).strip().splitlines()[-1] if (test.stdout + test.stderr).strip() else ""
     print(f"xray -test: {'OK' if test.returncode == 0 else 'FAILED'} — {ok_line}")
     if test.returncode != 0:
         return 2
 
-    proc = subprocess.Popen([f"{xray_dir}/xray", "run", "-c", str(work / "config.json")],
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
+    proc = subprocess.Popen(
+        [f"{xray_dir}/xray", "run", "-c", str(work / "config.json")],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        env=env,
+    )
     try:
         for _ in range(50):
             try:
@@ -121,14 +127,19 @@ def check_routes(cfg: dict, cases: list[dict], xray_dir: str, work: Path) -> int
     for line in access.read_text(encoding="utf-8", errors="replace").splitlines():
         if " accepted " not in line:
             continue
-        target = line.split(" accepted ", 1)[1].split()[0]           # tcp:host:443
+        target = line.split(" accepted ", 1)[1].split()[0]  # tcp:host:443
         host = target.split(":", 1)[1].rsplit(":", 1)[0].strip("[]")
-        outbound = line.rsplit("]", 1)[0].rsplit(" ", 1)[-1]       # [socks-in -> proxy] / [socks-in >> proxy]
+        outbound = line.rsplit("]", 1)[0].rsplit(" ", 1)[-1]  # [socks-in -> proxy] / [socks-in >> proxy]
         seen[host] = outbound
     fails = 0
     print(f"{'destination':34} {'xray':7} {'expect':7}  why")
     for c in cases:
-        got = seen.get(c["dest"].encode("idna").decode() if not c["dest"].replace('.', '').replace(':', '').isdigit() else c["dest"], seen.get(c["dest"], "?"))
+        got = seen.get(
+            c["dest"].encode("idna").decode()
+            if not c["dest"].replace(".", "").replace(":", "").isdigit()
+            else c["dest"],
+            seen.get(c["dest"], "?"),
+        )
         mark = "ok" if got == c["expect"] else "MISMATCH"
         fails += mark != "ok"
         print(f"{c['dest']:34} {got:7} {c['expect']:7}  {mark:8} {c.get('why', '')}")

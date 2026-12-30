@@ -43,9 +43,7 @@ def inventory(report, tree):
 def code(report, tree):
     required = {str(f.relative_to(tree)) for f in tree.rglob("*.py") if f.stat().st_size}
     required.update(
-        str(f.relative_to(tree))
-        for f in (tree / ".github").rglob("*")
-        if f.suffix in {".yaml", ".yml"} and f.is_file()
+        str(f.relative_to(tree)) for f in (tree / ".github").rglob("*") if f.suffix in {".yaml", ".yml"} and f.is_file()
     )
     scanned = {p.removeprefix("/src/").removeprefix("./") for p in report["paths"]["scanned"]}
     if report["errors"] or not required or not required <= scanned:

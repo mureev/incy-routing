@@ -17,8 +17,9 @@ def run(tmp_path: Path, conf: str, *extra: str, slug: str = "p", **kw) -> tuple[
     path = tmp_path / "in.conf"
     path.write_text(conf, encoding="utf-8")
     out = io.StringIO()
-    code = convert.main([str(path), "--name", "Test", "--slug", slug, "--out-dir", str(tmp_path / "out"), *extra],
-                        stdout=out)
+    code = convert.main(
+        [str(path), "--name", "Test", "--slug", slug, "--out-dir", str(tmp_path / "out"), *extra], stdout=out
+    )
     result = tmp_path / "out" / f"{slug}.json"
     return code, (json.loads(result.read_text(encoding="utf-8")) if result.exists() else None), out.getvalue()
 
@@ -47,8 +48,13 @@ class TestRules:
     def test_each_rule_type_lands_in_its_bucket(self, tmp_path):
         code, p, _ = run(tmp_path, CONF)
         assert code == 0
-        assert p["ProxySites"] == ["domain:example.com", "full:exact.example.org", "keyword:instagram",
-                                   "domain:xn--b1aew.xn--p1ai", r"regexp:^[^.]*\.cdn.\.example\.net$"]
+        assert p["ProxySites"] == [
+            "domain:example.com",
+            "full:exact.example.org",
+            "keyword:instagram",
+            "domain:xn--b1aew.xn--p1ai",
+            r"regexp:^[^.]*\.cdn.\.example\.net$",
+        ]
         assert p["ProxyIp"] == ["149.154.160.0/20", "2001:67c:4e8::/48"]
         assert p["BlockSites"] == ["domain:ads.example"]
         assert "domain:bank.example" in p["DirectSites"]
@@ -156,15 +162,22 @@ class TestOutputs:
 
     def test_autolink_points_at_the_published_json(self, tmp_path):
         run(tmp_path, CONF, "--publish-base", "https://example.org/r/")
-        assert (tmp_path / "out" / "p.autolink").read_text().strip() == \
-            "incy://autorouting/onadd/https://example.org/r/p.json"
+        assert (
+            tmp_path / "out" / "p.autolink"
+        ).read_text().strip() == "incy://autorouting/onadd/https://example.org/r/p.json"
 
 
-@pytest.mark.parametrize("url, expected", [
-    ("https://cdn.jsdelivr.net/gh/u/r@main/rules/a.list", "https://raw.githubusercontent.com/u/r/main/rules/a.list"),
-    ("https://cdn.jsdelivr.net/gh/u/r/a.list", "https://raw.githubusercontent.com/u/r/HEAD/a.list"),
-    ("https://example.org/a.list", None),
-])
+@pytest.mark.parametrize(
+    "url, expected",
+    [
+        (
+            "https://cdn.jsdelivr.net/gh/u/r@main/rules/a.list",
+            "https://raw.githubusercontent.com/u/r/main/rules/a.list",
+        ),
+        ("https://cdn.jsdelivr.net/gh/u/r/a.list", "https://raw.githubusercontent.com/u/r/HEAD/a.list"),
+        ("https://example.org/a.list", None),
+    ],
+)
 def test_jsdelivr_falls_back_to_github(url, expected):
     assert convert.jsdelivr_to_github(url) == expected
 

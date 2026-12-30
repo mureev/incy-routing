@@ -15,11 +15,24 @@ from pathlib import Path
 KIND = {"keyword": 0, "regexp": 1, "domain": 2, "full": 3}
 
 GEOSITE = {
-    "PRIVATE": [("domain", "local"), ("domain", "localhost"), ("domain", "lan"), ("domain", "example"),
-                ("regexp", "^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$")],
-    "CATEGORY-RU": [("domain", "ru"), ("domain", "su"), ("domain", "xn--p1ai"), ("domain", "vk.com"),
-                    ("domain", "sberbank.com"), ("domain", "eu.2gis.com"), ("domain", "x5static.net"),
-                    ("domain", "ping.ozon.kz"), ("full", "mos.transport.vtb.ru")],
+    "PRIVATE": [
+        ("domain", "local"),
+        ("domain", "localhost"),
+        ("domain", "lan"),
+        ("domain", "example"),
+        ("regexp", "^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$"),
+    ],
+    "CATEGORY-RU": [
+        ("domain", "ru"),
+        ("domain", "su"),
+        ("domain", "xn--p1ai"),
+        ("domain", "vk.com"),
+        ("domain", "sberbank.com"),
+        ("domain", "eu.2gis.com"),
+        ("domain", "x5static.net"),
+        ("domain", "ping.ozon.kz"),
+        ("full", "mos.transport.vtb.ru"),
+    ],
     "TELEGRAM": [("domain", "t.me"), ("domain", "telegram.org")],
 }
 GEOIP = {

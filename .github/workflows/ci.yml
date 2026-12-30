@@ -33,8 +33,14 @@ jobs:
     name: lint + unit
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      revision: ${{ steps.source.outputs.commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: source
+        with:
+          persist-credentials: false
+      - run: python3 -I -m unittest discover -s ci
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
@@ -56,8 +62,13 @@ jobs:
     name: routing (real Xray)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      revision: ${{ steps.source.outputs.commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: source
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
@@ -69,8 +80,14 @@ jobs:
     name: image builds and serves
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      sha256: ${{ steps.digest.outputs.sha256 }}
+      revision: ${{ steps.source.outputs.commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: source
+        with:
+          persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - id: built
         run: echo "at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
@@ -115,6 +132,8 @@ jobs:
       - name: container log
         if: failure()
         run: docker logs app || true
+      - id: digest
+        run: echo "sha256=$(sha256sum /tmp/incy-routing.tar | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - name: hand the checked image to release
         if: github.repository == 'mureev/incy-routing' && github.event_name == 'push' && github.ref == 'refs/heads/master'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -123,12 +142,83 @@ jobs:
           path: /tmp/incy-routing.tar
           retention-days: 1
 
+  security:
+    name: Security checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      revision: ${{ steps.source.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: source
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check image pins and compare both revisions with the base policy
+        id: scan
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          policy_ref=$BASE
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            test "$(git show -s --format=%P HEAD)" = "$BASE $HEAD_SHA"
+          elif [[ "$GITHUB_EVENT_NAME" != push || "$GITHUB_REF" != refs/heads/master ]]; then
+            # Non-release runs check this commit against its parent with the target branch policy.
+            BASE=$(git rev-parse HEAD^)
+            policy_ref=$(git rev-parse origin/master)
+          fi
+          git merge-base --is-ancestor "$BASE" HEAD
+          # Bootstrap only from the last commit before this workflow was introduced.
+          if [[ "$policy_ref" == 8dacd77a1244e051c96856747b26aad05d1fc201 ]]; then policy_ref=HEAD; fi
+          POLICY=$(mktemp -d)
+          trap 'rm -rf "$POLICY"' EXIT
+          git archive "$policy_ref" ci .gitleaks.toml trivy.yaml .semgrep.yml | tar -x -C "$POLICY"
+          python3 "$POLICY/ci/images.py"
+          bash "$POLICY/ci/check.sh" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Require completed scans
+        if: always()
+        run: test "${{ steps.scan.outcome }}" = success
+
+  merge-gate:
+    name: Merge gate
+    needs: [test, routing, image, security]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Read this attempt only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
+      - name: Require each job for this checkout
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [[ -n "$BASE" && "$BASE" != 8dacd77a1244e051c96856747b26aad05d1fc201 ]]; then
+            git show "$BASE:ci/gate.py" > "$RUNNER_TEMP/gate.py"
+          else
+            git show HEAD:ci/gate.py > "$RUNNER_TEMP/gate.py"
+          fi
+          python3 -I "$RUNNER_TEMP/gate.py" < "$RUNNER_TEMP/jobs.json"
+
   # Delivery. When everything above passes on a push to master, the checked image is published as :master and
   # :sha-<short>. The server polls :master, deploys a new digest behind a health check through its reverse
   # proxy, and rolls back by itself if the check fails. Nothing here holds a credential for the server.
   release:
     name: publish image
-    needs: [test, routing, image]
+    needs: [merge-gate, image]
     if: github.repository == 'mureev/incy-routing' && github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -140,18 +230,31 @@ jobs:
         with:
           name: image
           path: /tmp
-      - run: docker load -i /tmp/incy-routing.tar
+      - name: Verify the tested image
+        env:
+          TESTED: ${{ needs.image.outputs.sha256 }}
+        run: |
+          echo "$TESTED  /tmp/incy-routing.tar" | sha256sum -c -
+          docker load -i /tmp/incy-routing.tar
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          for tag in master "sha-${GITHUB_SHA::7}"; do
-            docker tag incy-routing:ci "ghcr.io/mureev/incy-routing:$tag"
-          done
-          docker push --all-tags ghcr.io/mureev/incy-routing
+          image=ghcr.io/mureev/incy-routing
+          docker tag incy-routing:ci "$image:sha-${GITHUB_SHA::7}"
+          docker push "$image:sha-${GITHUB_SHA::7}"
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "::notice::master has advanced. Leaving the deployment tag untouched."
+            exit 0
+          fi
+          docker tag incy-routing:ci "$image:master"
+          docker push "$image:master"
 
   # Not part of the gate, and never run by a push: today's upstream and the latest geo files, against the same
   # routing cases. Red here means the lists or the geo data moved, which may be fine; read it, then update the

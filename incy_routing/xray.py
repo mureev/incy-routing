@@ -31,8 +31,15 @@ def compile_profile(p: dict, hosts: dict[str, str]) -> dict:
         "log": {"loglevel": "warning"},
         # static answers only: the sandbox has no resolver, and we want deterministic geoip tests
         "dns": {"hosts": hosts, "servers": ["127.0.0.1"]},
-        "inbounds": [{"tag": "socks-in", "listen": "127.0.0.1", "port": 0, "protocol": "socks",
-                      "settings": {"auth": "noauth", "udp": False}}],
+        "inbounds": [
+            {
+                "tag": "socks-in",
+                "listen": "127.0.0.1",
+                "port": 0,
+                "protocol": "socks",
+                "settings": {"auth": "noauth", "udp": False},
+            }
+        ],
         "outbounds": [{"tag": t, "protocol": "blackhole"} for t in outbound_order],
         "routing": {"domainStrategy": p.get("DomainStrategy", "AsIs"), "rules": rules},
     }
@@ -42,8 +49,12 @@ def validate_profile(profile: dict, assets: Path) -> None:
     """Check rules and referenced geodata without starting a listener."""
     result = subprocess.run(
         [os.environ.get("INCY_XRAY", "xray"), "run", "-test", "-c", "stdin:"],
-        input=json.dumps(compile_profile(profile, {})), capture_output=True, text=True,
-        env={**os.environ, "XRAY_LOCATION_ASSET": str(assets.resolve())}, timeout=45, check=False,
+        input=json.dumps(compile_profile(profile, {})),
+        capture_output=True,
+        text=True,
+        env={**os.environ, "XRAY_LOCATION_ASSET": str(assets.resolve())},
+        timeout=45,
+        check=False,
     )
     if result.returncode:
         detail = (result.stderr.strip() or result.stdout.strip()).splitlines()

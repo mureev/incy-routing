@@ -1,6 +1,6 @@
 """Validate profiles and geodata, then atomically publish a complete generation.
 
-    python -m incy_routing.build --data-dir ./data [--mirror DIR] [--no-geo-refresh]
+python -m incy_routing.build --data-dir ./data [--mirror DIR] [--no-geo-refresh]
 """
 
 from __future__ import annotations
@@ -37,11 +37,14 @@ def stage_geo(cache: Path, stage: Path, refresh: bool, log) -> list[str]:
     """Prepare geodata without replacing any cached file until the whole build passes."""
     stage.mkdir()
     downloaded = []
-    for name, rule in (("geosite.dat", {"DirectSites": ["geosite:private"]}),
-                       ("geoip.dat", {"DirectIp": ["geoip:private"]})):
+    for name, rule in (
+        ("geosite.dat", {"DirectSites": ["geosite:private"]}),
+        ("geoip.dat", {"DirectIp": ["geoip:private"]}),
+    ):
         path, candidate = cache / name, stage / name
-        if refresh and (not path.is_file() or not path.stat().st_size or
-                        time.time() - path.stat().st_mtime >= GEO_MAX_AGE):
+        if refresh and (
+            not path.is_file() or not path.stat().st_size or time.time() - path.stat().st_mtime >= GEO_MAX_AGE
+        ):
             try:
                 req = urllib.request.Request(f"{GEO_BASE}/{name}", headers={"User-Agent": "incy-routing"})
                 with urllib.request.urlopen(req, timeout=300) as response, candidate.open("wb") as file:
@@ -92,8 +95,15 @@ def check(slug: str, profile: dict, expect: dict, name: str) -> list[str]:
     return problems
 
 
-def run(data_dir: Path, *, source: str = SOURCE, mirror: Path | None = None, geo_refresh: bool = True,
-        profiles: list[dict] | None = None, log=print) -> dict:
+def run(
+    data_dir: Path,
+    *,
+    source: str = SOURCE,
+    mirror: Path | None = None,
+    geo_refresh: bool = True,
+    profiles: list[dict] | None = None,
+    log=print,
+) -> dict:
     """One build. Returns the status written to <data>/status.json."""
     data_dir = data_dir.resolve()
     data_dir.mkdir(parents=True, exist_ok=True)
@@ -134,9 +144,22 @@ def _run(data_dir: Path, source: str, mirror: Path | None, geo_refresh: bool, pr
             shutil.copy2(live, stage / live.name)
         problems: list[str] = []
         for p in profiles:
-            argv = [p["conf"].format(source=source), "--name", p["name"], "--slug", p["slug"],
-                    "--out-dir", str(stage), "--strict", "--cache-dir", str(data_dir / "cache"),
-                    "--geosite", str(geo / "geosite.dat"), "--geoip", str(geo / "geoip.dat")]
+            argv = [
+                p["conf"].format(source=source),
+                "--name",
+                p["name"],
+                "--slug",
+                p["slug"],
+                "--out-dir",
+                str(stage),
+                "--strict",
+                "--cache-dir",
+                str(data_dir / "cache"),
+                "--geosite",
+                str(geo / "geosite.dat"),
+                "--geoip",
+                str(geo / "geoip.dat"),
+            ]
             argv += [a.format(source=source) for a in p["args"]]
             if mirror is not None:
                 argv += ["--mirror", str(mirror)]
@@ -203,13 +226,22 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m incy_routing.build", description=__doc__.split("\n\n")[0])
     ap.add_argument("--data-dir", default=os.environ.get("INCY_DATA_DIR", "./data"))
     ap.add_argument("--source", default=os.environ.get("INCY_SOURCE", SOURCE))
-    ap.add_argument("--mirror", default=os.environ.get("INCY_MIRROR") or None,
-                    help="read every URL from <mirror>/<host>/<path> instead of the network")
-    ap.add_argument("--no-geo-refresh", action="store_true",
-                    help="use the geo files already in <data>/geo and never download them")
+    ap.add_argument(
+        "--mirror",
+        default=os.environ.get("INCY_MIRROR") or None,
+        help="read every URL from <mirror>/<host>/<path> instead of the network",
+    )
+    ap.add_argument(
+        "--no-geo-refresh", action="store_true", help="use the geo files already in <data>/geo and never download them"
+    )
     args = ap.parse_args(argv)
-    status = run(Path(args.data_dir), source=args.source, mirror=Path(args.mirror) if args.mirror else None,
-                 geo_refresh=not args.no_geo_refresh, log=lambda m: print(m, flush=True))
+    status = run(
+        Path(args.data_dir),
+        source=args.source,
+        mirror=Path(args.mirror) if args.mirror else None,
+        geo_refresh=not args.no_geo_refresh,
+        log=lambda m: print(m, flush=True),
+    )
     return 0 if status.get("error") is None else 1
 
 

@@ -74,7 +74,7 @@ class GeoFile:
                     continue
                 for n2, w2, v2 in _fields(self.buf, *span):
                     if n2 == 1 and w2 == 2:
-                        self.index[bytes(self.buf[v2[0]:v2[1]]).decode().lower()] = span
+                        self.index[bytes(self.buf[v2[0] : v2[1]]).decode().lower()] = span
                         break
         except ValueError:
             self.close()
@@ -93,7 +93,7 @@ class GeoFile:
                     if n2 == 1 and w2 == 0:
                         kind = v2
                     elif n2 == 2 and w2 == 2:
-                        value = bytes(self.buf[v2[0]:v2[1]]).decode("utf-8", "replace")
+                        value = bytes(self.buf[v2[0] : v2[1]]).decode("utf-8", "replace")
                 out.append((KINDS.get(kind, "keyword"), value))
         return out
 

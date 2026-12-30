@@ -53,8 +53,12 @@ def profile_metadata(slug: str, body: bytes) -> dict:
     data = json.loads(body)
     if not isinstance(data, dict) or build.check(slug, data, spec["expect"], spec["name"]):
         raise ValueError("incomplete profile")
-    return {"name": data["Name"], "last_updated": data["LastUpdated"],
-            "bytes": len(body), "sha256": hashlib.sha256(body).hexdigest()}
+    return {
+        "name": data["Name"],
+        "last_updated": data["LastUpdated"],
+        "bytes": len(body),
+        "sha256": hashlib.sha256(body).hexdigest(),
+    }
 
 
 def read_profile(path: Path) -> tuple[bytes, dict, float]:
@@ -65,8 +69,17 @@ def read_profile(path: Path) -> tuple[bytes, dict, float]:
 
 
 class Service:
-    def __init__(self, data_dir: Path, *, build_at: str = "01:45", jitter_min: int = 15, stale_hours: float = 50,
-                 source: str = build.SOURCE, mirror: Path | None = None, geo_refresh: bool = True):
+    def __init__(
+        self,
+        data_dir: Path,
+        *,
+        build_at: str = "01:45",
+        jitter_min: int = 15,
+        stale_hours: float = 50,
+        source: str = build.SOURCE,
+        mirror: Path | None = None,
+        geo_refresh: bool = True,
+    ):
         self.data_dir = data_dir
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.hour, self.minute = (int(x) for x in build_at.split(":"))
@@ -81,8 +94,9 @@ class Service:
 
     def build_now(self) -> dict:
         with self.lock:
-            return build.run(self.data_dir, source=self.source, mirror=self.mirror,
-                             geo_refresh=self.geo_refresh, log=log)
+            return build.run(
+                self.data_dir, source=self.source, mirror=self.mirror, geo_refresh=self.geo_refresh, log=log
+            )
 
     def status(self) -> dict:
         with publication.locked(self.data_dir, shared=True):
@@ -94,7 +108,9 @@ class Service:
         last = status.get("last_success")
         age = None
         if last:
-            age = (datetime.now(UTC) - datetime.strptime(last, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)).total_seconds()
+            age = (
+                datetime.now(UTC) - datetime.strptime(last, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+            ).total_seconds()
         profiles = {}
         for slug in sorted(self.slugs):
             path = public / f"{slug}.json"
@@ -154,6 +170,7 @@ class Service:
 
 # -------------------------------------------------------------------- http
 
+
 class Handler(BaseHTTPRequestHandler):
     service: Service  # set on the subclass made in serve()
     server_version = "incy-routing"
@@ -182,7 +199,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, b"ok\n", {"Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store"})
         if path == "/status":
             body = (json.dumps(self.service.status(), indent=2) + "\n").encode()
-            return self._send(200, body, {"Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store"})
+            return self._send(
+                200, body, {"Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store"}
+            )
         m = SLUG.match(path)
         if m and m.group(1) in self.service.slugs:
             data_dir = self.service.data_dir
@@ -191,10 +210,16 @@ class Handler(BaseHTTPRequestHandler):
                     path = publication.published_dir(data_dir) / f"{m.group(1)}.json"
                     body, metadata, mtime = read_profile(path)
             except (OSError, ValueError, RecursionError):
-                return self._send(503, b"not built yet\n", {"Content-Type": "text/plain; charset=utf-8", "Retry-After": "120"})
+                return self._send(
+                    503, b"not built yet\n", {"Content-Type": "text/plain; charset=utf-8", "Retry-After": "120"}
+                )
             etag = '"' + metadata["sha256"][:32] + '"'
-            headers = {"Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-cache",
-                       "ETag": etag, "Last-Modified": formatdate(mtime, usegmt=True)}
+            headers = {
+                "Content-Type": "application/json; charset=utf-8",
+                "Cache-Control": "no-cache",
+                "ETag": etag,
+                "Last-Modified": formatdate(mtime, usegmt=True),
+            }
             if self.headers.get("If-None-Match") == etag:
                 return self._send(304, b"", {k: v for k, v in headers.items() if k != "Content-Type"})
             return self._send(200, body, headers)
@@ -228,8 +253,10 @@ def main() -> int:
     )
     port = int(env("INCY_PORT", "8080"))
     httpd = serve(service, port)
-    log(f"incy-routing {env('APP_BUILD', 'dev')} on :{port}, daily build at {service.hour:02d}:{service.minute:02d}Z "
-        f"(+ up to {service.jitter_min} min), profiles: {', '.join(sorted(service.slugs))}")
+    log(
+        f"incy-routing {env('APP_BUILD', 'dev')} on :{port}, daily build at {service.hour:02d}:{service.minute:02d}Z "
+        f"(+ up to {service.jitter_min} min), profiles: {', '.join(sorted(service.slugs))}"
+    )
 
     def shutdown(signum, frame):
         service.stop.set()

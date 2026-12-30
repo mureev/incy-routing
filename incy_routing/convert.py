@@ -36,16 +36,48 @@ from pathlib import Path
 from .geo import GeoFile, Matcher
 
 LOYALSOLDIER = "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download"
-PRIVATE_IP = ["geoip:private", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
-              "169.254.0.0/16", "100.64.0.0/10", "224.0.0.0/4", "255.255.255.255/32"]
-REJECT = {"REJECT", "REJECT-DROP", "REJECT-NO-DROP", "REJECT-TINYGIF", "REJECT-200",
-          "REJECT-DICT", "REJECT-ARRAY", "REJECT-IMG"}
-UNSUPPORTED = {"DST-PORT", "SRC-PORT", "IN-PORT", "IP-ASN", "AND", "OR", "NOT", "USER-AGENT",
-               "URL-REGEX", "PROCESS-NAME", "SUBNET", "SCRIPT", "SRC-IP", "PROTOCOL", "GEOSITE"}
+PRIVATE_IP = [
+    "geoip:private",
+    "10.0.0.0/8",
+    "172.16.0.0/12",
+    "192.168.0.0/16",
+    "169.254.0.0/16",
+    "100.64.0.0/10",
+    "224.0.0.0/4",
+    "255.255.255.255/32",
+]
+REJECT = {
+    "REJECT",
+    "REJECT-DROP",
+    "REJECT-NO-DROP",
+    "REJECT-TINYGIF",
+    "REJECT-200",
+    "REJECT-DICT",
+    "REJECT-ARRAY",
+    "REJECT-IMG",
+}
+UNSUPPORTED = {
+    "DST-PORT",
+    "SRC-PORT",
+    "IN-PORT",
+    "IP-ASN",
+    "AND",
+    "OR",
+    "NOT",
+    "USER-AGENT",
+    "URL-REGEX",
+    "PROCESS-NAME",
+    "SUBNET",
+    "SCRIPT",
+    "SRC-IP",
+    "PROTOCOL",
+    "GEOSITE",
+}
 BUCKETS = ("block", "proxy", "direct")
 
 
 # ----------------------------------------------------------------------------------------- fetching
+
 
 def jsdelivr_to_github(url: str) -> str | None:
     """https://cdn.jsdelivr.net/gh/USER/REPO@REF/PATH -> https://raw.githubusercontent.com/USER/REPO/REF/PATH"""
@@ -101,6 +133,7 @@ class Fetcher:
 
 
 # ----------------------------------------------------------------------------------------- model
+
 
 def to_ascii_host(value: str) -> str | None:
     """A hostname in the form Xray matches: lower case, punycode labels."""
@@ -169,6 +202,7 @@ class Profile:
 
 # ----------------------------------------------------------------------------------------- parsing
 
+
 def add_rule(prof: Profile, rtype: str, value: str, bucket: str, origin: str, no_resolve: bool = False) -> None:
     rtype = rtype.strip().upper()
     value = value.split("#", 1)[0].strip()
@@ -222,8 +256,9 @@ def parse_list(prof: Profile, text: str, bucket: str, origin: str, no_resolve: b
                 add_rule(prof, "DOMAIN-SUFFIX", bare.lstrip("."), bucket, origin)
             continue
         parts = [p.strip() for p in line.split(",")]
-        add_rule(prof, parts[0], parts[1], bucket, origin,
-                 no_resolve or any(p.lower() == "no-resolve" for p in parts[2:]))
+        add_rule(
+            prof, parts[0], parts[1], bucket, origin, no_resolve or any(p.lower() == "no-resolve" for p in parts[2:])
+        )
 
 
 def _origin(ref: str) -> str:
@@ -275,8 +310,9 @@ def parse_conf(prof: Profile, text: str, ref: str, fetch: Fetcher, depth: int = 
                 except Exception as exc:
                     prof.failures.append(f"RULE-SET {parts[1]} not loaded: {exc}")
                     continue
-                parse_list(prof, body, bucket, _origin(list_ref),
-                           no_resolve=any(p.lower() == "no-resolve" for p in parts[3:]))
+                parse_list(
+                    prof, body, bucket, _origin(list_ref), no_resolve=any(p.lower() == "no-resolve" for p in parts[3:])
+                )
             elif len(parts) >= 3:
                 bucket = policy_bucket(parts[2])
                 prof.saw_policy(bucket)
@@ -284,12 +320,15 @@ def parse_conf(prof: Profile, text: str, ref: str, fetch: Fetcher, depth: int = 
             else:
                 prof.drop("unparsed rule", line)
         elif section == "proxy group":
-            prof.drop("proxy groups (an INCY profile has one proxy: the server you pick)", line.split("=", 1)[0].strip())
+            prof.drop(
+                "proxy groups (an INCY profile has one proxy: the server you pick)", line.split("=", 1)[0].strip()
+            )
         elif section in ("url rewrite", "mitm", "script", "host", "header rewrite", "body rewrite", "map local"):
             prof.drop(f"[{section}] section (no INCY equivalent)", line[:80])
 
 
 # ----------------------------------------------------------------------------------------- checks
+
 
 def prune_and_check(prof: Profile, geosite: GeoFile | None, geoip: GeoFile | None) -> list[str]:
     report = []
@@ -315,22 +354,36 @@ def prune_and_check(prof: Profile, geosite: GeoFile | None, geoip: GeoFile | Non
                 continue
             keep.append(item)
         if len(keep) != len(prof.sites[bucket]):
-            report.append(f"pruned {len(prof.sites[bucket]) - len(keep)} {bucket} entries already covered by {', '.join(tags)}")
+            report.append(
+                f"pruned {len(prof.sites[bucket]) - len(keep)} {bucket} entries already covered by {', '.join(tags)}"
+            )
             prof.sites[bucket] = keep
     direct = Matcher(prof.sites["direct"], geosite)
-    overlap = [s for s in prof.sites["proxy"] if s.partition(":")[0] in ("domain", "full")
-               and direct.covers(*s.split(":", 1))]
+    overlap = [
+        s for s in prof.sites["proxy"] if s.partition(":")[0] in ("domain", "full") and direct.covers(*s.split(":", 1))
+    ]
     if overlap:
-        report.append(f"{len(overlap)} proxy entries also match a direct entry; RouteOrder decides them: "
-                      + ", ".join(overlap[:12]) + (" …" if len(overlap) > 12 else ""))
+        report.append(
+            f"{len(overlap)} proxy entries also match a direct entry; RouteOrder decides them: "
+            + ", ".join(overlap[:12])
+            + (" …" if len(overlap) > 12 else "")
+        )
     return report
 
 
 # ----------------------------------------------------------------------------------------- output
 
-def build_profile(prof: Profile, name: str, *, final: str | None = None, route_order: str | None = None,
-                  domain_strategy: str | None = None, geoip_url: str = f"{LOYALSOLDIER}/geoip.dat",
-                  geosite_url: str = f"{LOYALSOLDIER}/geosite.dat") -> dict:
+
+def build_profile(
+    prof: Profile,
+    name: str,
+    *,
+    final: str | None = None,
+    route_order: str | None = None,
+    domain_strategy: str | None = None,
+    geoip_url: str = f"{LOYALSOLDIER}/geoip.dat",
+    geosite_url: str = f"{LOYALSOLDIER}/geosite.dat",
+) -> dict:
     final = final or prof.final or "proxy"
     first = prof.policy_order[0] if prof.policy_order else "proxy"
     direct_sites = ["geosite:private"] + [s for s in prof.sites["direct"] if s != "geosite:private"]
@@ -363,12 +416,15 @@ def build_profile(prof: Profile, name: str, *, final: str | None = None, route_o
 
 def valid_timestamp(value: object) -> bool:
     """Positive Unix seconds within the range of a four-digit UTC year."""
-    return isinstance(value, str) and re.fullmatch(r"[1-9][0-9]{0,11}", value) is not None and int(value) <= 253402300799
+    return (
+        isinstance(value, str) and re.fullmatch(r"[1-9][0-9]{0,11}", value) is not None and int(value) <= 253402300799
+    )
 
 
 def content_hash(data: dict) -> str:
-    return hashlib.sha256(json.dumps({k: v for k, v in data.items() if k != "LastUpdated"},
-                                     sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    return hashlib.sha256(
+        json.dumps({k: v for k, v in data.items() if k != "LastUpdated"}, sort_keys=True, ensure_ascii=False).encode()
+    ).hexdigest()
 
 
 def deeplink(data: dict) -> str:
@@ -378,8 +434,10 @@ def deeplink(data: dict) -> str:
 
 def main(argv: list[str] | None = None, *, stdout=None) -> int:
     out_stream = stdout or sys.stdout
-    ap = argparse.ArgumentParser(prog="python -m incy_routing.convert",
-                                 description="Translate a Shadowrocket config into an INCY routing profile.")
+    ap = argparse.ArgumentParser(
+        prog="python -m incy_routing.convert",
+        description="Translate a Shadowrocket config into an INCY routing profile.",
+    )
     ap.add_argument("conf", help="Shadowrocket .conf URL or path")
     ap.add_argument("--name", required=True, help="profile Name; INCY updates a profile with the same Name in place")
     ap.add_argument("--slug", required=True, help="output file stem")
@@ -390,10 +448,16 @@ def main(argv: list[str] | None = None, *, stdout=None) -> int:
     for b in ("direct", "proxy", "block"):
         ap.add_argument(f"--add-{b}-site", action="append", default=[], metavar="ITEM")
         ap.add_argument(f"--add-{b}-ip", action="append", default=[], metavar="ITEM")
-        ap.add_argument(f"--add-{b}-list", action="append", default=[], metavar="URL",
-                        help=f"a Shadowrocket rule list whose entries all go to {b}")
-    ap.add_argument("--skip-proxy-direct", action="store_true",
-                    help="treat skip-proxy names (*.ru, *.su, *.рф …) as DIRECT")
+        ap.add_argument(
+            f"--add-{b}-list",
+            action="append",
+            default=[],
+            metavar="URL",
+            help=f"a Shadowrocket rule list whose entries all go to {b}",
+        )
+    ap.add_argument(
+        "--skip-proxy-direct", action="store_true", help="treat skip-proxy names (*.ru, *.su, *.рф …) as DIRECT"
+    )
     ap.add_argument("--geosite", help="local geosite.dat: validate tags and prune covered entries")
     ap.add_argument("--geoip", help="local geoip.dat: validate tags")
     ap.add_argument("--geosite-url", default=f"{LOYALSOLDIER}/geosite.dat", help="Geositeurl written into the profile")
@@ -401,8 +465,9 @@ def main(argv: list[str] | None = None, *, stdout=None) -> int:
     ap.add_argument("--publish-base", help="URL prefix where <slug>.json will be served; writes <slug>.autolink")
     ap.add_argument("--cache-dir", help="keep a copy of every download here")
     ap.add_argument("--mirror", help="read every URL from <mirror>/<host>/<path> instead of the network")
-    ap.add_argument("--strict", action="store_true",
-                    help="exit 2 without writing anything if any list or include fails to load")
+    ap.add_argument(
+        "--strict", action="store_true", help="exit 2 without writing anything if any list or include fails to load"
+    )
     args = ap.parse_args(argv)
 
     fetch = Fetcher(Path(args.cache_dir) if args.cache_dir else None, Path(args.mirror) if args.mirror else None)
@@ -418,8 +483,11 @@ def main(argv: list[str] | None = None, *, stdout=None) -> int:
             for item in prof.skip_proxy:
                 prof.add_site("direct", item)
         else:
-            prof.note("skip-proxy names not routed (in Shadowrocket they still hit the rules): "
-                      + ", ".join(prof.skip_proxy) + "; --skip-proxy-direct sends them DIRECT")
+            prof.note(
+                "skip-proxy names not routed (in Shadowrocket they still hit the rules): "
+                + ", ".join(prof.skip_proxy)
+                + "; --skip-proxy-direct sends them DIRECT"
+            )
     for b in ("direct", "proxy", "block"):
         for item in getattr(args, f"add_{b}_site"):
             prof.add_site(b, item)
@@ -441,8 +509,15 @@ def main(argv: list[str] | None = None, *, stdout=None) -> int:
     geosite = GeoFile(args.geosite) if args.geosite else None
     geoip = GeoFile(args.geoip) if args.geoip else None
     checks = prune_and_check(prof, geosite, geoip)
-    data = build_profile(prof, args.name, final=args.final, route_order=args.route_order,
-                         domain_strategy=args.domain_strategy, geoip_url=args.geoip_url, geosite_url=args.geosite_url)
+    data = build_profile(
+        prof,
+        args.name,
+        final=args.final,
+        route_order=args.route_order,
+        domain_strategy=args.domain_strategy,
+        geoip_url=args.geoip_url,
+        geosite_url=args.geosite_url,
+    )
 
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -464,12 +539,15 @@ def main(argv: list[str] | None = None, *, stdout=None) -> int:
     (out / f"{args.slug}.deeplink").write_text(link + "\n", encoding="utf-8")
     if args.publish_base:
         (out / f"{args.slug}.autolink").write_text(
-            f"incy://autorouting/onadd/{args.publish_base.rstrip('/')}/{json_path.name}\n", encoding="utf-8")
+            f"incy://autorouting/onadd/{args.publish_base.rstrip('/')}/{json_path.name}\n", encoding="utf-8"
+        )
 
-    lines = [f"{args.name}: {json_path} ({json_path.stat().st_size} bytes, deep link {len(link)} chars)",
-             f"  GlobalProxy={data['GlobalProxy']}  RouteOrder={data['RouteOrder']}  DomainStrategy={data['DomainStrategy']}",
-             f"  sites: direct {len(data['DirectSites'])}, proxy {len(data['ProxySites'])}, block {len(data['BlockSites'])};"
-             f" ips: direct {len(data['DirectIp'])}, proxy {len(data['ProxyIp'])}, block {len(data['BlockIp'])}"]
+    lines = [
+        f"{args.name}: {json_path} ({json_path.stat().st_size} bytes, deep link {len(link)} chars)",
+        f"  GlobalProxy={data['GlobalProxy']}  RouteOrder={data['RouteOrder']}  DomainStrategy={data['DomainStrategy']}",
+        f"  sites: direct {len(data['DirectSites'])}, proxy {len(data['ProxySites'])}, block {len(data['BlockSites'])};"
+        f" ips: direct {len(data['DirectIp'])}, proxy {len(data['ProxyIp'])}, block {len(data['BlockIp'])}",
+    ]
     lines += [f"  check: {c}" for c in checks]
     lines += [f"  FAILED: {f}" for f in prof.failures]
     lines += [f"  note: {n}" for n in prof.notes]

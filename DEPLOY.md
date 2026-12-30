@@ -112,3 +112,33 @@ Check for circular includes or more than three nested levels. Restore the
 last compatible upstream configuration or wait for a correction. Keep the
 served generation intact. Verify the next successful build and all three
 profile responses before closing the incident.
+
+## HTTP and configuration
+
+| Endpoint | |
+|---|---|
+| `GET /<slug>.json` | a profile with `ETag`, `Last-Modified`, `Cache-Control: no-cache` |
+| `GET /status` | build, last attempt and success, `stale`, what is published |
+| `GET /healthz` | 200 while the process is up, and nothing more |
+
+Other GET paths return 404. HEAD returns the same headers without a body.
+
+| Environment | Default | |
+|---|---|---|
+| `INCY_BUILD_AT` | `01:45` | daily build, UTC (04:45 in Moscow, after the lists' 03:00 rebuild) |
+| `INCY_JITTER_MIN` | `15` | up to this many minutes added at random |
+| `INCY_STALE_HOURS` | `50` | `/status` says `stale` past this |
+| `INCY_DATA_DIR` | `/data` | state, cache, geo files, published profiles |
+| `INCY_PORT` | `8080` | |
+| `INCY_SOURCE` | misha's repo | HTTPS source or local config directory. [Source policy](DECISIONS.md#13-keep-remote-dependencies-inside-the-configured-sources) |
+| `INCY_MIRROR` | — | read lists from `<dir>/<host>/<path>`. For offline use also disable geo refresh |
+| `INCY_XRAY` | `xray` | Xray executable. The image includes the checksum-pinned version used by the routing suite. |
+| `INCY_GEO_REFRESH` | `1` | `0`: use files already in `<data>/geo` |
+
+If a local profile fails the basic checks, its URL returns 503 and `/status` reports `stale`.
+Other valid profiles stay available. The next successful build repairs the damaged profile.
+The service checks for missing or damaged profiles at startup and retries failed builds hourly up to five times.
+
+For a one-time import, see `python -m incy_routing.convert --help`.
+Use `--strict` to stop on failed downloads. The resulting `<slug>.deeplink`
+does not enable automatic updates.

@@ -5,12 +5,16 @@ You are probably an AI session that has never seen this repository. Read this fi
 
 ## Who decides what
 
-The owner directs; the session builds. Within a task you have a free hand, except that you ask the owner first
-before you:
+Within the agreed task, add required development tools from existing sources, update
+their locks and run checks in the existing CI without asking again. This includes
+verification steps in `.github/`. Review the scripts they call too. Ask before changing
+permissions, secrets, trusted sources, workflow triggers, delivery or repository settings.
+Ask before other changes under `.github/`. Keep required checks in force.
+
+Also ask before you:
 
 - add a runtime dependency, or a fetch from any new third party;
 - rename a profile or move its file. Phones and the server's health check depend on both (`DEPLOY.md`);
-- touch `.github/`, which is the deploy gate;
 - move the pins in `tools/routing_check.sh` without updating the routing cases that depend on them.
 
 ## `master` is production

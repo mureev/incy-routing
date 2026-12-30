@@ -62,3 +62,13 @@ checks summary for the compared commits, scanner versions and counts. Check the 
 every Dockerfile stage and review Docker updates together. Run the policy tests locally with
 `python3 -I -m unittest discover -s ci`. Publication verifies the tested archive and leaves the
 moving tag alone when a newer commit has reached master.
+
+### Before upgrading an existing volume
+
+Compare all three served profiles with the expectations in
+[`profiles.py`](incy_routing/profiles.py). Each required tag must occur only in
+its designated list. All three profiles use `block-proxy-direct`. Blocked only
+uses `AsIs` and the others use `IPIfNonMatch`. An incompatible saved profile
+will return 503 immediately on upgrade. Resolve any mismatch before rollout.
+After an upstream policy change check `last_error` even if `stale` is false.
+A failed candidate can leave a recent successful generation online.

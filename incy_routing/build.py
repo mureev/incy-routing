@@ -69,11 +69,12 @@ def check(slug: str, profile: dict, expect: dict, name: str) -> list[str]:
     problems = []
     if profile.get("Name") != name:
         problems.append(f"{slug}: Name is {profile.get('Name')!r}, expected {name!r}")
-    if profile.get("GlobalProxy") != expect["GlobalProxy"]:
-        problems.append(f"{slug}: GlobalProxy is {profile.get('GlobalProxy')!r}")
+    for field in ("GlobalProxy", "DomainStrategy", "RouteOrder"):
+        if profile.get(field) != expect[field]:
+            problems.append(f"{slug}: expected {field}={expect[field]}")
     if not convert.valid_timestamp(profile.get("LastUpdated")):
         problems.append(f"{slug}: invalid LastUpdated")
-    entries = set()
+    required = expect["must"]
     for key in ("DirectSites", "DirectIp", "ProxySites", "ProxyIp", "BlockSites", "BlockIp"):
         value = profile.get(key)
         if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
@@ -82,8 +83,12 @@ def check(slug: str, profile: dict, expect: dict, name: str) -> list[str]:
         minimum = expect.get("min", {}).get(key, 0)
         if len(value) < minimum:
             problems.append(f"{slug}: {key} has {len(value)} entries, expected >= {minimum}")
-        entries.update(value)
-    problems += [f"{slug}: {m} missing" for m in expect.get("must", []) if m not in entries]
+        tags = {item.lower() for item in value if item.lower().startswith(("geoip:", "geosite:"))}
+        for tag, target in required.items():
+            if key == target and tag not in value:
+                problems.append(f"{slug}: {tag} missing from {key}")
+            elif key != target and tag in tags:
+                problems.append(f"{slug}: unexpected {tag} in {key}")
     return problems
 
 

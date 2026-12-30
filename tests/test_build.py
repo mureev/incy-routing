@@ -183,3 +183,23 @@ def test_a_valid_geo_download_is_only_cached_after_profiles_pass(data_dir, mirro
     monkeypatch.setattr(build, "validate_profile", lambda *_args: None)
     assert build.run(data_dir, source=SOURCE, mirror=mirror)["error"] is None
     assert path.read_bytes() == new and path.stat().st_mtime > 1
+
+
+@pytest.mark.parametrize("policy", ["PROXY", "DIRECT\nGEOIP,RU,PROXY"])
+def test_wrong_geo_policy_keeps_last_generation_until_recovery(data_dir, mirror, policy):
+    first = go(data_dir, mirror)
+    previous = publication.published_dir(data_dir)
+    before = published(data_dir)
+    conf = next(mirror.rglob("sr_ru_geo.conf"))
+    original = conf.read_text()
+    conf.write_text(original.replace("GEOIP,RU,DIRECT", f"GEOIP,RU,{policy}"))
+
+    failed = go(data_dir, mirror)
+    assert "geoip:ru" in failed["error"]
+    assert failed["last_success"] == first["last_success"]
+    assert publication.published_dir(data_dir) == previous
+    assert published(data_dir) == before
+
+    conf.write_text(original.replace("GEOIP,RU,DIRECT", "IP-CIDR,8.8.8.8/32,PROXY\nGEOIP,RU,DIRECT"))
+    assert go(data_dir, mirror)["error"] is None
+    assert "8.8.8.8/32" in published(data_dir)["ru-direct"]["ProxyIp"]

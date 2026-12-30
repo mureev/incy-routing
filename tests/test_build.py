@@ -233,3 +233,17 @@ def test_failed_include_keeps_generation_and_recovers(data_dir, mirror, include)
     assert published(data_dir) == before
     path.write_text(original)
     assert go(data_dir, mirror)["error"] is None
+
+
+def test_exhausted_timestamp_blocks_the_generation(data_dir, mirror):
+    assert go(data_dir, mirror)["error"] is None
+    directory = publication.published_dir(data_dir)
+    profile = published(data_dir)["ru-direct"]
+    profile["LastUpdated"] = "253402300799"
+    (directory / "ru-direct.json").write_text(json.dumps(profile))
+    before = published(data_dir)
+    conf = next(mirror.rglob("sr_ru_geo.conf"))
+    conf.write_text(conf.read_text().replace("GEOIP,RU,DIRECT", "DOMAIN,added.example,PROXY\nGEOIP,RU,DIRECT"))
+    assert go(data_dir, mirror)["error"]
+    assert publication.published_dir(data_dir) == directory
+    assert published(data_dir) == before

@@ -537,17 +537,23 @@ def main(argv: list[str] | None = None, *, stdout=None) -> int:
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     json_path = out / f"{args.slug}.json"
-    # LastUpdated moves only when the rules change: a newer value makes INCY re-download its geo files
-    # (~27 MB from Loyalsoldier, which publishes no .sha256 for INCY's skip check).
+    # INCY compares integer seconds even when two different builds share a clock tick.
     stamp = str(int(time.time()))
     if json_path.exists():
         try:
             old = json.loads(json_path.read_text(encoding="utf-8"))
+        except (ValueError, RecursionError) as exc:
+            print(f"Replacing unreadable local profile ({type(exc).__name__})", file=sys.stderr)
+        else:
             previous = old.get("LastUpdated") if isinstance(old, dict) else None
-            if valid_timestamp(previous) and content_hash(old) == content_hash(data):
-                stamp = previous
-        except (ValueError, RecursionError):
-            pass
+            if valid_timestamp(previous):
+                if content_hash(old) == content_hash(data):
+                    stamp = previous
+                else:
+                    stamp = str(max(int(stamp), int(previous) + 1))
+    if not valid_timestamp(stamp):
+        print("FAILED: LastUpdated outside the supported range", file=sys.stderr)
+        return 2
     data["LastUpdated"] = stamp
     json_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     link = deeplink(data)

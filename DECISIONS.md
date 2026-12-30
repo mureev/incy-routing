@@ -103,10 +103,17 @@ DNS answers, geodata or rule ordering.
 **Decision.** `--strict`, a sanity gate per profile, atomic renames, and only changed files. `LastUpdated` moves
 only when the rules change.
 
-**Why.** Phones re-fetch daily. A half-built profile, built from a list that 404s or was emptied, would route a
-household wrongly until the next good build. Keeping the last good one costs nothing. A newer `LastUpdated` makes
-INCY re-download ~27 MB of geo files, because Loyalsoldier publishes `.sha256sum` and not the bare `.sha256` INCY's
-skip check wants.
+**Why.** A partial build can misroute traffic until the next successful refresh.
+[INCY checks for a newer timestamp](https://github.com/INCY-DEV/incy-docs/blob/main/ru/dev-docs/routing.en.md).
+When rules change, use the later of current Unix time and one second after
+the previous valid value. This covers two builds in one second and clock
+rollback. An unchanged profile keeps its timestamp. Scheduled geodata
+checks run independently.
+
+After a clock rollback the value can lead wall time. If the timestamp
+cannot advance within the supported range, refuse the build before writing
+files. Revisit this policy if a client rejects future values. Restoring a
+volume older than the device's copy can lose the last timestamp.
 
 ## 8. Standard library only, Loyalsoldier for validation only
 

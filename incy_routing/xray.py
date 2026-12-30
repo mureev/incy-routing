@@ -30,7 +30,7 @@ def compile_profile(p: dict, hosts: dict[str, str]) -> dict:
     return {
         "log": {"loglevel": "warning"},
         # static answers only: the sandbox has no resolver, and we want deterministic geoip tests
-        "dns": {"hosts": hosts, "servers": ["localhost"]},
+        "dns": {"hosts": hosts, "servers": ["127.0.0.1"]},
         "inbounds": [{"tag": "socks-in", "listen": "127.0.0.1", "port": 0, "protocol": "socks",
                       "settings": {"auth": "noauth", "udp": False}}],
         "outbounds": [{"tag": t, "protocol": "blackhole"} for t in outbound_order],

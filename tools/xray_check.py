@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import ipaddress
 import json
 import socket
 import struct
@@ -65,11 +66,28 @@ def socks_connect(port: int, dest: str, dport: int = 443):
 def run(profile_path: str, cases_path: str, xray_dir: str) -> int:
     profile = json.loads(Path(profile_path).read_text(encoding="utf-8"))
     spec = json.loads(Path(cases_path).read_text(encoding="utf-8"))
-    cases, hosts = spec["cases"], spec.get("hosts", {})
+    cases = spec["cases"]
+    hosts = fixture_hosts(cases, spec.get("hosts", {}))
     cfg = compile_profile(profile, hosts)
+    with tempfile.TemporaryDirectory(prefix="xraycheck-") as work:
+        return check_routes(cfg, cases, xray_dir, Path(work))
+
+
+def fixture_hosts(cases: list[dict], hosts: dict[str, str]) -> dict[str, str]:
+    """Give unlisted names the foreign control address, independent of the expected outbound."""
+    answers = {name.encode("idna").decode(): address for name, address in hosts.items()}
+    for case in cases:
+        dest = case["dest"]
+        try:
+            ipaddress.ip_address(dest)
+        except ValueError:
+            answers.setdefault(dest.encode("idna").decode(), "1.1.1.1")
+    return answers
+
+
+def check_routes(cfg: dict, cases: list[dict], xray_dir: str, work: Path) -> int:
     port = free_port()
     cfg["inbounds"][0]["port"] = port
-    work = Path(tempfile.mkdtemp(prefix="xraycheck-"))
     access = work / "access.log"
     cfg["log"]["access"] = str(access)
     (work / "config.json").write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")

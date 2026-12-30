@@ -181,3 +181,15 @@ The fourth nested include fails a strict build instead of silently omitting
 rules. An unexpected provider or redirect can stop updates. Review the
 new origin and test a live build before changing this boundary. A trusted
 download location does not establish that its contents are correct.
+
+## Credits
+
+- **Configs and lists:** [misha-tgshv/shadowrocket-configuration-file](https://github.com/misha-tgshv/shadowrocket-configuration-file)
+  and the «Про Shadowrocket на русском» community.
+- **More lists:** [blackmatrix7/ios_rule_script](https://github.com/blackmatrix7/ios_rule_script) and
+  [toneywhitez/zkeen_rules](https://github.com/toneywhitez/zkeen_rules).
+- **Geo data:** [Loyalsoldier/v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat).
+- **Routing core:** [Xray-core](https://github.com/XTLS/Xray-core).
+- **Profile format:** [INCY's documentation](https://github.com/INCY-DEV/incy-docs).
+
+Upstream authors retain rights to their lists.
